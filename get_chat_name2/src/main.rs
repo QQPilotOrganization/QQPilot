@@ -6,6 +6,7 @@ mod completion;
 use base64::prelude::*;
 use win_screenshot::prelude::*;
 mod config;
+mod umiocr;
 const CHAT_NAME_BBOX_POSSIBLE_SIZE: (u32, u32, u32, u32) = (237, 46, 534, 40);
 const DEFAULT_SIZE: (u32, u32) = (1280, 720);
 /// 截下来的图默认存到这里（和 ScreenCapture.dll 用的是同一个名字）。
@@ -64,19 +65,18 @@ const CHAT_NAME_BBOX_RELATIVE_SIZE: (f64, f64, f64, f64) =
     to_relative_rect(CHAT_NAME_BBOX_POSSIBLE_SIZE, DEFAULT_SIZE);
 
 fn main() {
-    for arg in std::env::args().into_iter()
-    {
-        if arg=="-h" || arg=="--help"
-        {
+    for arg in std::env::args() {
+        if arg == "-h" || arg == "--help" {
             println!("截图后读取指定位置的群聊名称。");
             return;
         }
     }
-    if !std::fs::exists(DEFAULT_CONFIG_SELF).unwrap_or(false)
-    {
+    if !std::fs::exists(DEFAULT_CONFIG_SELF).unwrap_or(false) {
         // std::fs::write(DEFAULT_CONFIG_SELF, )
         println!("不存在配置文件，自动生成。");
-        config::ConfigOCR::default().to_ini(DEFAULT_CONFIG_SELF).expect("写入文件失败");
+        config::ConfigOCR::default()
+            .to_ini(DEFAULT_CONFIG_SELF)
+            .expect("写入文件失败");
         return;
     }
 
@@ -95,10 +95,13 @@ fn main() {
             "{}~{}~{}",
             config_section.width, config_section.height, config_section.scale
         );
-        eprintln!(
-            "{}\n{}\n{}",
-            config_self.model_name, "sk-**********", config_self.server_url
-        );
+        eprintln!("api={} server={}", config_self.api, config_self.server_url);
+        if config_self.api == config::ApiProtocol::ChatCompletion {
+            eprintln!("model={}~key=sk-**********", config_self.model_name);
+        }
+        if let Some(language) = &config_self.ocr_language {
+            eprintln!("ocr.language={language}");
+        }
         eprintln!("crop:{:?}", crop_area);
     }
     let dyn_image = DynamicImage::ImageRgba8(image);
@@ -108,11 +111,55 @@ fn main() {
         crop_area.2 as u32,
         crop_area.3 as u32,
     );
+    if cfg!(debug_assertions) {
+        cropped_image
+            .save_with_format(DEFAULT_CROP, ImageFormat::Jpeg)
+            .unwrap();
+    }
 
-    let base64image = to_data_url(&cropped_image, ImageFormat::Jpeg).expect("转换Base64失败");
+    let agent = build_agent();
+    match config_self.api {
+        config::ApiProtocol::ChatCompletion => {
+            recognize_with_chat_completion(&config_self, &cropped_image, &agent)
+        }
+        config::ApiProtocol::UmiOcr => recognize_with_umi_ocr(&config_self, &cropped_image, &agent),
+    }
+}
+
+/// 发请求用的 agent。
+///
+/// TLS 用系统自带的（Windows 上就是 SChannel），不用 rustls/ring：
+/// ring 要 clang 才能编译，这个项目不想被一个 C 工具链卡住。
+///
+/// 两个都必须在 Agent 上显式指定：
+///   * provider 默认还是 Rustls，不改的话 https 会 panic（"feature is not enabled: rustls"）；
+///   * root_certs 默认是 WebPki（只用 Mozilla 内置根），对 native-tls 会
+///     "unable to find any user-specified roots"，改成 PlatformVerifier 用系统根证书。
+fn build_agent() -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .http_status_as_error(false) // 4xx/5xx 也当成正常响应，才能读到错误 body
+        .tls_config(tls)
+        .build()
+        .into()
+}
+
+/// `api = cc`：把截图丢给多模态模型，让它读出群名。
+fn recognize_with_chat_completion(
+    config: &config::ConfigOCR,
+    cropped_image: &DynamicImage,
+    agent: &ureq::Agent,
+) {
+    if config.model_name.trim().is_empty() {
+        panic!("api=cc 时必须配置 modelName。");
+    }
+    let base64image = to_data_url(cropped_image, ImageFormat::Jpeg).expect("转换Base64失败");
 
     let message = completion::ChatRequest {
-        model: config_self.model_name.clone(),
+        model: config.model_name.clone(),
         messages: vec![completion::Message {
             role: String::from("user"),
             content: vec![
@@ -127,54 +174,62 @@ fn main() {
             ],
         }],
     };
-    match serde_json::to_string(&message) {
-        Ok(message_json) => {
-            if cfg!(debug_assertions) {
-                // println!("{base64image}");
-                cropped_image
-                    .save_with_format(DEFAULT_CROP, image::ImageFormat::Jpeg)
-                    .unwrap(); // println!("{}");
-
-                eprintln!("{message_json}")
-            }
-            // TLS 用系统自带的（Windows 上就是 SChannel），不用 rustls/ring：
-            // ring 要 clang 才能编译，这个项目不想被一个 C 工具链卡住。
-            //
-            // 两个都必须在 Agent 上显式指定：
-            //   * provider 默认还是 Rustls，不改的话 https 会 panic（"feature is not enabled: rustls"）；
-            //   * root_certs 默认是 WebPki（只用 Mozilla 内置根），对 native-tls 会
-            //     "unable to find any user-specified roots"，改成 PlatformVerifier 用系统根证书。
-            let tls = ureq::tls::TlsConfig::builder()
-                .provider(ureq::tls::TlsProvider::NativeTls)
-                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                .build();
-            let agent: ureq::Agent = ureq::Agent::config_builder()
-                .http_status_as_error(false) // 4xx/5xx 也当成正常响应，才能读到错误 body
-                .tls_config(tls)
-                .build()
-                .into();
-            let mut resp = agent
-                .post(&config_self.server_url)
-                .header("Authorization", &format!("Bearer {}", config_self.api_key))
-                .header("Content-Type", "application/json")
-                .send_json(&message)
-                .expect("请求发送失败");
-            let status = resp.status();
-            let body = resp.body_mut().read_to_string().unwrap_or_default();
-            if !status.is_success() {
-                panic!("HTTP {} {}\n请求地址: {}\n响应: {}", status.as_u16(), status.canonical_reason().unwrap_or(""), config_self.server_url, body);
-            }
-            match serde_json::from_str::<completion::ChatResponse>(&body) {
-                Ok(parsed) => println!("{}", parsed.choices[0].message.content),
-                Err(_) => eprintln!("{body}"),
-            }
-        }
-        Err(err) => {
-            panic!("{}", err)
-        }
+    let message_json = serde_json::to_string(&message).unwrap_or_else(|err| panic!("{err}"));
+    if cfg!(debug_assertions) {
+        eprintln!("{message_json}");
     }
+    let mut resp = agent
+        .post(&config.server_url)
+        .header("Authorization", &format!("Bearer {}", config.api_key))
+        .header("Content-Type", "application/json")
+        .send_json(&message)
+        .expect("请求发送失败");
+    let status = resp.status();
+    let body = resp.body_mut().read_to_string().unwrap_or_default();
+    if !status.is_success() {
+        panic!(
+            "HTTP {} {}\n请求地址: {}\n响应: {}",
+            status.as_u16(),
+            status.canonical_reason().unwrap_or(""),
+            config.server_url,
+            body
+        );
+    }
+    match serde_json::from_str::<completion::ChatResponse>(&body) {
+        Ok(parsed) => println!("{}", parsed.choices[0].message.content),
+        Err(_) => eprintln!("{body}"),
+    }
+}
 
-
+/// `api = umiocr`：把截图丢给本机 Umi-OCR（1224 / 1225 两个实例协议相同）。
+///
+/// 没有识别到文字时只在 stderr 提示，stdout 不输出内容，免得调用方把
+/// 空行当成群名。
+fn recognize_with_umi_ocr(
+    config: &config::ConfigOCR,
+    cropped_image: &DynamicImage,
+    agent: &ureq::Agent,
+) {
+    let base64image =
+        dynamic_image_to_base64(cropped_image, ImageFormat::Jpeg).expect("转换Base64失败");
+    let result = umiocr::recognize(
+        agent,
+        &config.server_url,
+        &base64image,
+        config.ocr_language.as_deref(),
+    );
+    match result {
+        Ok(Some(text)) => {
+            let text = text.trim();
+            if text.is_empty() {
+                eprintln!("Umi-OCR: 图片里没有文字。");
+            } else {
+                println!("{text}");
+            }
+        }
+        Ok(None) => eprintln!("Umi-OCR: 图片里没有文字。"),
+        Err(err) => panic!("{err}"),
+    }
 }
 
 //不知道该写什么测试

@@ -27,7 +27,7 @@
 
  - 你可以下载附加组件(`DLC.7z`)
     - get_chat_name :使用WindowsOCR（Windows 10 1507+ 读取当前聊天名称。应与具有电脑操控权限的Agent使用。
-    - get_chat_name2:使用需要配置的远程ChatCompletion API的OCR提供商运行OCR读取当前聊天名称。支持Windows 8.1+。应与具有电脑操控权限的Agent使用。
+    - get_chat_name2:使用远程ChatCompletion API或本机Umi-OCR读取当前聊天名称。支持Windows 8.1+。应与具有电脑操控权限的Agent使用。
 
  - 安装[QQ](https://im.qq.com/index/#/)
 

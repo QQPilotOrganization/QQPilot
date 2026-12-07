@@ -20,9 +20,11 @@ const DEFAULT_WIDTH: i32 = 1285;
 const DEFAULT_HEIGHT: i32 = 720;
 const DEFAULT_SCALE: f64 = 1.0;
 const API_KEY_ENV_STR: &str = "GET_CHAT_NAME_API_KEY";
-        const MODELNAME: &str = "modelName";
-        const SERVERURL: &str = "serverUrl";
-        const APIKEY: &str = "apiKey";
+const MODELNAME: &str = "modelName";
+const SERVERURL: &str = "serverUrl";
+const APIKEY: &str = "apiKey";
+const API_PROTOCOL: &str = "api";
+const OCR_LANGUAGE: &str = "ocrLanguage";
 /// 界面换算要用的配置。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Config {
@@ -34,11 +36,56 @@ pub struct Config {
     pub scale: f64,
 }
 
+/// 截图交给谁识别。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ApiProtocol {
+    /// `api = cc`：OpenAI 兼容的 Chat Completion 接口，让多模态模型做 OCR。
+    #[default]
+    ChatCompletion,
+    /// `api = umiocr`：本机 Umi-OCR 的 HTTP 接口（`POST /api/ocr`）。
+    UmiOcr,
+}
+
+impl ApiProtocol {
+    /// 配置文件里的写法 → 枚举。大小写和 `-`、`_`、空格都不敏感。
+    pub fn parse(value: &str) -> Option<Self> {
+        let normalized: String = value
+            .chars()
+            .filter(|ch| !matches!(ch, '-' | '_' | ' '))
+            .collect::<String>()
+            .to_ascii_lowercase();
+        match normalized.as_str() {
+            "cc" | "chatcompletion" => Some(Self::ChatCompletion),
+            "umiocr" | "umi" => Some(Self::UmiOcr),
+            _ => None,
+        }
+    }
+
+    /// 写回配置文件时的写法。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ChatCompletion => "cc",
+            Self::UmiOcr => "umiocr",
+        }
+    }
+}
+
+impl std::fmt::Display for ApiProtocol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigOCR {
+    /// Chat Completion 用的模型名。`api = umiocr` 时用不到，可以留空。
     pub model_name: String,
     pub api_key: String,
+    /// Chat Completion 的接口地址，或 Umi-OCR 服务的地址（如 `http://localhost:1224`）。
     pub server_url: String,
+    pub api: ApiProtocol,
+    /// 可选：Umi-OCR 的 `ocr.language` 参数。留空则不发，由 Umi-OCR 用默认语言。
+    pub ocr_language: Option<String>,
 }
 
 impl Default for Config {
@@ -56,15 +103,26 @@ impl Default for ConfigOCR {
             model_name: String::from("model Name"),
             api_key: String::from("sk-1*******************************2"),
             server_url: String::from("https://example.com/v1"),
+            api: ApiProtocol::default(),
+            ocr_language: None,
         }
     }
 }
 impl ConfigOCR {
-    pub fn to_ini(&self,path:&str)-> Result<(), Box<dyn std::error::Error>> {
+    pub fn to_ini(&self, path: &str) -> Result<(), Box<dyn std::error::Error>> {
         let mut config = Ini::new();
-        config.set(SECTION, MODELNAME,Some(self.model_name.clone()));
-        config.set(SECTION, APIKEY,Some(self.api_key.clone()));
-        config.set(SECTION, SERVERURL,Some(self.server_url.clone()));
+        config.set(SECTION, MODELNAME, Some(self.model_name.clone()));
+        config.set(SECTION, APIKEY, Some(self.api_key.clone()));
+        config.set(SECTION, SERVERURL, Some(self.server_url.clone()));
+        config.set(SECTION, API_PROTOCOL, Some(self.api.as_str().to_string()));
+        if let Some(language) = self
+            .ocr_language
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            config.set(SECTION, OCR_LANGUAGE, Some(language.to_string()));
+        }
         let write_options = configparser::ini::WriteOptions::new_with_params(true, 2, 1);
         config.pretty_write(path, &write_options)?;
         Ok(())
@@ -74,31 +132,44 @@ impl ConfigOCR {
     pub fn load(path: &Path) -> Self {
         let mut ini = Ini::new();
         let _ = ini.load(path);
-        let model_name = ini
-            .get(SECTION, MODELNAME)
-            .filter(|value| *value != String::from(""))
-            .expect("模型名称无效");
+        // modelName 只有 api=cc 时才用得到，umiocr 可以整条省略。
+        let model_name = ini.get(SECTION, MODELNAME).unwrap_or_default();
 
         let server_url = ini
             .get(SECTION, SERVERURL)
-            .filter(|value| *value != String::from(""))
+            .filter(|value| !value.is_empty())
             .expect("提供商无效");
-        
+
         let api_key = ini
             .get(SECTION, APIKEY)
-            .filter(|value| *value != String::from(""))
+            .filter(|value| !value.is_empty())
             .map(|value| {
-                if *value == String::from("!INENV!") {
+                if value == "!INENV!" {
                     std::env::var(API_KEY_ENV_STR).unwrap_or(value)
                 } else {
                     value
                 }
             })
             .unwrap_or(String::from("None"));
+
+        // 不写 `api` 时按老配置走 Chat Completion。
+        let api_value = ini.get(SECTION, API_PROTOCOL).unwrap_or_default();
+        let api = match api_value.trim() {
+            "" => ApiProtocol::default(),
+            value => ApiProtocol::parse(value)
+                .unwrap_or_else(|| panic!("`api` 配置无效：{value:?}，可选 cc 或 umiocr")),
+        };
+
+        let ocr_language = ini
+            .get(SECTION, OCR_LANGUAGE)
+            .filter(|value| !value.trim().is_empty());
+
         Self {
-            model_name: model_name,
-            server_url: server_url,
-            api_key: api_key,
+            model_name,
+            server_url,
+            api_key,
+            api,
+            ocr_language,
         }
     }
 }
@@ -230,5 +301,76 @@ mod tests {
         );
         let config = ConfigOCR::load(&path);
         assert_eq!(config.api_key, "!INENV!");
+    }
+
+    #[test]
+    fn api_defaults_to_chat_completion() {
+        let path = temp_file(
+            "api-none.ini",
+            "[general]\nmodelName = abc\nserverUrl = d\n",
+        );
+        let config = ConfigOCR::load(&path);
+        assert_eq!(config.api, ApiProtocol::ChatCompletion);
+        assert_eq!(config.api.as_str(), "cc");
+        assert_eq!(config.ocr_language, None);
+    }
+
+    #[test]
+    fn api_umiocr_is_recognized() {
+        let path = temp_file(
+            "api-umi.ini",
+            "[general]\nserverUrl = http://localhost:1225\napi = Umi-OCR\nocrLanguage = 简体中文\n",
+        );
+        let config = ConfigOCR::load(&path);
+        assert_eq!(config.api, ApiProtocol::UmiOcr);
+        // umiocr 不需要模型名，整条 modelName 省略也能读
+        assert_eq!(config.model_name, "");
+        assert_eq!(config.ocr_language.as_deref(), Some("简体中文"));
+    }
+
+    #[test]
+    fn api_aliases_are_normalized() {
+        assert_eq!(ApiProtocol::parse("cc"), Some(ApiProtocol::ChatCompletion));
+        assert_eq!(
+            ApiProtocol::parse(" ChatCompletion "),
+            Some(ApiProtocol::ChatCompletion)
+        );
+        assert_eq!(ApiProtocol::parse("umi_ocr"), Some(ApiProtocol::UmiOcr));
+        assert_eq!(ApiProtocol::parse("UMI"), Some(ApiProtocol::UmiOcr));
+        assert_eq!(ApiProtocol::parse("paddle"), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "可选 cc 或 umiocr")]
+    fn unknown_api_panics() {
+        let path = temp_file("api-bad.ini", "[general]\nserverUrl = d\napi = paddle\n");
+        let _ = ConfigOCR::load(&path);
+    }
+
+    #[test]
+    fn to_ini_round_trip() {
+        let config = ConfigOCR {
+            model_name: String::from("m"),
+            api_key: String::from("k"),
+            server_url: String::from("http://localhost:1224"),
+            api: ApiProtocol::UmiOcr,
+            ocr_language: Some(String::from("简体中文")),
+        };
+        let path = temp_file("round-trip.ini", "");
+        config.to_ini(path.to_str().unwrap()).unwrap();
+        assert_eq!(ConfigOCR::load(&path), config);
+    }
+
+    #[test]
+    fn to_ini_omits_blank_language() {
+        let config = ConfigOCR {
+            ocr_language: Some(String::from("  ")),
+            ..ConfigOCR::default()
+        };
+        let path = temp_file("blank-language.ini", "");
+        config.to_ini(path.to_str().unwrap()).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.to_lowercase().contains("ocrlanguage"), "{text}");
+        assert_eq!(ConfigOCR::load(&path).api, ApiProtocol::ChatCompletion);
     }
 }
