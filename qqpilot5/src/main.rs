@@ -364,13 +364,10 @@ fn main() {
         let results = model
             .get_answer(&chat_contents)
             .unwrap_or_else(|| UploadContent::text_only(""));
-        let mut result = results.text.clone().unwrap_or_default();
+        let result = results.text.clone().unwrap_or_default();
         let images_to_upload = results.absolute_images();
         let audios_to_upload = results.absolute_audios();
         let files_to_upload = results.absolute_files();
-        if result.chars().count() > settings.max_output.into() {
-            result = result.chars().take(settings.max_output.into()).collect();
-        }
 
         if model.total_tokens != 0 {
             token_count += model.total_tokens;
@@ -385,8 +382,21 @@ fn main() {
 
         spinner::stop();
 
-        let result = result.trim().to_string();
-        if result.replace("\n\n", "").is_empty() || result.is_empty() {
+        let mut result = result.trim().to_string();
+        // 先判断"模型有没有给出文字"，再拼日志：否则 send_log 一开 result 就永远非空，
+        // "回答为空时上传图片"（upload_image_when_answer_is_none）再也不会触发。
+        let answer_is_empty = result.is_empty();
+        if settings.send_log {
+            let logs = log::pop();
+            if !logs.is_empty() {
+                if !result.is_empty() {
+                    result.push_str("\n\n");
+                }
+                result.push_str(&logs.join("\n"));
+            }
+        }
+
+        if answer_is_empty {
             if results.has_attachments() {
                 log::info(format!(
                     "{},{}",
@@ -403,7 +413,10 @@ fn main() {
                     &audios_to_upload,
                     &files_to_upload,
                 );
-            } else if settings.with_image && settings.send_image_possibility > 0 {
+            } else if settings.with_image
+                && settings.send_image_possibility > 0
+                && settings.upload_image_when_answer_is_none
+            {
                 log::warn(format!(
                     "{},{}",
                     localization::get(&translate, "warning.notgenerated"),
@@ -436,7 +449,7 @@ fn main() {
         spinner::stop();
         sleep::ms(100);
         gui_operation::click_center(comment_section);
-        gui_operation::send_text(&result, comment_section);
+        gui_operation::send_text(&result, comment_section, settings.max_output);
 
         upload_attachments(
             settings.scale,
@@ -725,7 +738,6 @@ fn go_back(
             continue;
         }
         if settings.remote_audios {
-
             vision::screenshot(recording_audio_possible);
             let points = vision::find_templates(vision::SCREENSHOT_FILE, "./recording.png", 30, 1)
                 .unwrap_or(vec![]);

@@ -24,9 +24,12 @@ static LOG: LazyLock<Mutex<FileRotate<AppendCount>>> = LazyLock::new(|| {
         None,
     ))
 });
-
+static LOG_IN_MEM: LazyLock<Mutex<Vec<String>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+/// 内存里最多留多少行日志（`send_log` 打开、但一直没 `pop()` 时的兜底）。
+const MAX_MEM_LOG: usize = 2000;
 use chrono::Local;
 
+use crate::config;
 /// 对应 `System.ConsoleColor`。取值即 Win32 高 4 位/低 4 位的颜色索引。
 /// 完整保留调色板（虽然当前只用到其中几种），便于按 C# 版继续调色。
 #[allow(dead_code)]
@@ -103,7 +106,6 @@ pub fn set_color(color: Color) {
     let attributes = original_attributes() & 0xFFF0 | (color as u16);
     apply(attributes);
 }
-
 // /// 对应 `Console.BackgroundColor = color`。
 // pub fn set_background_color(color: Color) {
 //     let attributes = original_attributes() & 0xFF0F | ((color as u16) << 4);
@@ -153,6 +155,10 @@ pub fn debug(message: impl AsRef<str>) {
     print_with(message, Level::Debug);
 }
 pub fn print_with(message: impl AsRef<str>, level: Level) {
+    // 这里不能用 config::get()：配置加载过程中（warn_missing）也会走到日志，
+    // 而 get() 会重入 OnceLock 的初始化闭包，直接死锁。try_get() 在加载期间返回 None，
+    // 于是"加载阶段的日志不进内存缓冲"——本来也不需要。
+    let collect_for_chat = config::try_get().is_some_and(|c| c.send_log);
     let timestamp = Local::now().format("%H:%M:%S");
     let mut output = format!("[{timestamp}]{}", message.as_ref());
 
@@ -174,6 +180,16 @@ pub fn print_with(message: impl AsRef<str>, level: Level) {
     //     let _ = writeln!(file, "{output}");
     // }
     let mut f = LOG.lock().unwrap();
+    if collect_for_chat {
+        let mut m = LOG_IN_MEM.lock().unwrap();
+        // 只留最近 MAX_MEM_LOG 行：没调用 pop() 的长时间运行也不至于把内存吃光。
+        if m.len() >= MAX_MEM_LOG {
+            let drop_count = m.len() - MAX_MEM_LOG + 1;
+            m.drain(..drop_count);
+        }
+        m.push(output.clone());
+    }
+
     if let Err(e) = writeln!(f, "{output}") {
         eprintln!("Log:{e}");
     }
@@ -184,7 +200,11 @@ pub fn print_with(message: impl AsRef<str>, level: Level) {
 
     reset();
 }
-
+/// 取出（并清空）`send_log` 打开后缓存的日志行，供随消息一起发出。
+pub fn pop() -> Vec<String> {
+    let mut m = LOG_IN_MEM.lock().unwrap();
+    std::mem::take(&mut *m)
+}
 #[cfg(test)]
 mod tests {
     use super::*;

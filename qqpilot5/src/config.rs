@@ -98,6 +98,9 @@ pub struct Config {
     pub remote_images: bool,
     pub remote_audios: bool,
     pub remote_files: bool,
+
+    pub upload_image_when_answer_is_none: bool,
+    pub send_log: bool,
 }
 
 impl Default for Config {
@@ -136,6 +139,8 @@ impl Default for Config {
             remote_images: true,
             remote_audios: false,
             remote_files: false,
+            upload_image_when_answer_is_none: true,
+            send_log: false,
         }
     }
 }
@@ -212,6 +217,12 @@ impl Config {
             remote_images: get_bool(&ini, "remote_images", d.remote_images),
             remote_audios: get_bool(&ini, "remote_audios", d.remote_audios),
             remote_files: get_bool(&ini, "remote_files", d.remote_files),
+            upload_image_when_answer_is_none: get_bool(
+                &ini,
+                "upload_image_when_answer_is_none",
+                d.upload_image_when_answer_is_none,
+            ),
+            send_log: get_bool(&ini, "send_log", d.send_log),
         }
     }
 }
@@ -226,6 +237,14 @@ pub fn init() -> &'static Config {
 /// [`init`] 的别名，供各处随手取用。
 pub fn get() -> &'static Config {
     init()
+}
+
+/// 只在配置**已经加载完**时返回；加载过程中返回 `None`。
+///
+/// 给日志这种"配置加载期间也会被调用"的模块用：在 `get_or_init` 的闭包里再调
+/// [`get`] 会重入 `OnceLock`，std 的实现会直接死锁。
+pub fn try_get() -> Option<&'static Config> {
+    CONFIG.get()
 }
 
 // --- INI 读取辅助 ---

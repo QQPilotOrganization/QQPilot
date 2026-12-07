@@ -14,6 +14,7 @@ use crate::native;
 use crate::positions::{PointI, RectI};
 use crate::send::send_message;
 use crate::sleep;
+pub const SEP: &str = "[[NEXT]]";
 
 // static config:std::sync::OnceLock<config::Config> T;
 /// 对应 `GUIOperation.Init()`：设置 DPI 感知并按需加载 DLL。
@@ -201,8 +202,9 @@ pub fn focus() {
 
 // --- 输入框 ---
 
-/// 对应 `GUIOperation.SendText`：按 `[[NEXT]]` 分段，段内按 `\n` 分行发送。
-pub fn send_text(text: &str, comment_section: RectI) {
+/// 对应 `GUIOperation.SendText`：按 `[[NEXT]]` 分段；每段再按 `max_output` 切成多条消息，
+/// 每条消息内按 `\n` 分行发送（最后一行交给"发送"按钮）。
+pub fn send_text(text: &str, comment_section: RectI, max_output: u16) {
     let translate = localization::load();
     log::set_color(Color::Green);
     log::print(format!(
@@ -210,10 +212,8 @@ pub fn send_text(text: &str, comment_section: RectI) {
         localization::get(&translate, "info.sendmessage")
     ));
 
-    for item in text.split("[[NEXT]]") {
-        // log::print(format!("{item};"));
-
-        let inputs: Vec<&str> = item.split('\n').collect();
+    for message in split_into_messages(text, usize::from(max_output)) {
+        let inputs: Vec<&str> = message.split('\n').collect();
         for line in &inputs[..inputs.len() - 1] {
             paste_text_to_section(line, comment_section);
             press_key("ENTER");
@@ -227,6 +227,35 @@ pub fn send_text(text: &str, comment_section: RectI) {
     }
 }
 
+/// 把整段文本切成"逐条发送的消息"：先按 [`SEP`] 分段，再把每段按 `max_output` 切块。
+///
+/// 返回的每条消息里都不会残留 `SEP`（以前是把切好的块又用 `SEP` 拼回去，结果
+/// `[[NEXT]]` 被原样粘贴进了聊天内容）。
+fn split_into_messages(text: &str, max_output: usize) -> Vec<String> {
+    text.split(SEP)
+        .flat_map(|item| split_into_char_chunks(item, max_output))
+        .collect()
+}
+
+/// 按字符数把一段文本切成若干块；`chunk_size` 为 0 时按 1 处理（不 panic）。
+fn split_into_char_chunks(s: &str, chunk_size: usize) -> Vec<String> {
+    let chunk_size = chunk_size.max(1);
+    let mut chunks = Vec::with_capacity(s.len() / chunk_size + 1);
+    let mut current = String::new();
+    let mut count = 0;
+    for c in s.chars() {
+        if count == chunk_size {
+            chunks.push(std::mem::take(&mut current));
+            count = 0;
+        }
+        current.push(c);
+        count += 1;
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+    chunks
+}
 /// 对应 `GUIOperation.PasteTextToSection`。
 fn paste_text_to_section(text: &str, section: RectI) {
     if config::get().simulate_output_speed {
@@ -246,10 +275,35 @@ fn paste_text_to_section(text: &str, section: RectI) {
 }
 #[cfg(test)]
 mod tests {
+    use super::{SEP, split_into_char_chunks, split_into_messages};
     use crate::native;
+
     #[test]
     fn move_test() {
         native::input_event().smooth_mouse_goto(100, 100);
         native::input_event().mouse_goto(50, 800);
+    }
+
+    #[test]
+    fn chunk_by_chars() {
+        assert_eq!(split_into_char_chunks("abcdef", 2), ["ab", "cd", "ef"]);
+        assert_eq!(split_into_char_chunks("abcdef", 4), ["abcd", "ef"]);
+        assert_eq!(split_into_char_chunks("abc", 10), ["abc"]);
+        assert_eq!(split_into_char_chunks("", 10), Vec::<String>::new());
+        // 按字符而不是字节切，中文不会切坏
+        assert_eq!(split_into_char_chunks("中文测试", 2), ["中文", "测试"]);
+        // chunk_size 为 0 不能 panic
+        assert_eq!(split_into_char_chunks("ab", 0), ["a", "b"]);
+    }
+
+    #[test]
+    fn messages_keep_sep_and_stay_within_limit() {
+        let text = "aaaa[[NEXT]]bbbb";
+        let messages = split_into_messages(text, 2);
+        assert_eq!(messages, ["aa", "aa", "bb", "bb"]);
+        // SEP 只能用来分段，绝不能出现在真正发出去的内容里
+        assert!(messages.iter().all(|m| !m.contains(SEP)));
+        // 每条消息都不超过上限
+        assert!(messages.iter().all(|m| m.chars().count() <= 2));
     }
 }

@@ -236,6 +236,8 @@ mod tests {
     "option.remote.images": "下载远程图片",
     "option.remote.audios": "下载远程音频",
     "option.remote.files": "下载远程文件",
+    "option.upload.image.when.answer.none": "回答为空时仍上传图片",
+    "option.send.log": "把运行日志附带发送",
     "option.hint.remote": "模型把图片/音频/文件以链接给出时，是否上传", 
     "option.warning.testconnect.consume": "向填写的服务器发送一次请求，会消耗token，是否继续？",
     "option.testconnect.success.title": "连接成功",
@@ -253,6 +255,7 @@ mod tests {
     "option.group.plan": "运行计划",
     "option.group.auto": "自动化",
     "option.group.status": "状态",
+    "option.group.other": "其他",
     "option.api.key.in.env":"环境变量读取(QQPILOT_LLM_API_KEY)",
     "error.env.notfound.QQPILOT_LLM_API_KEY":"未找到环境变量QQPILOT_LLM_API_KEY(set QQPILOT_LLM_API_KEY=api-key)",
 

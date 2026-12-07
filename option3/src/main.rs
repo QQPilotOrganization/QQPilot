@@ -18,7 +18,7 @@ use config::{NULLSTR, Settings};
 use connect_test::{Failure, Outcome, Probe};
 
 const CLIENT_WIDTH: u32 = 1080;
-const CLIENT_HEIGHT: u32 = 750;
+const CLIENT_HEIGHT: u32 = 810;
 
 const MARGIN_RIGHT: i32 = 20;
 const MARGIN_BOTTOM: i32 = 50;
@@ -340,6 +340,19 @@ pub struct SettingsApp {
 
     #[nwg_control(text: localization::text("option.tab.after.match.template.failed"), size: (300, 24), position: (250, 710), flags: "VISIBLE|TAB_STOP")]
     tab_after_match_template_failed: nwg::CheckBox,
+
+    // ================= 右列 · 其他 =================
+    #[nwg_control(text: localization::text("option.group.other"), size: (COL2_W, 20), position: (COL2_X, 744), font: Some(&data.font_heading))]
+    heading_other: nwg::Label,
+
+    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 766), background_color: Some([214, 219, 226]))]
+    line_other: nwg::Label,
+
+    #[nwg_control(text: localization::text("option.upload.image.when.answer.none"), size: (250, 24), position: (534, 774), flags: "VISIBLE|TAB_STOP")]
+    upload_image_when_answer_is_none: nwg::CheckBox,
+
+    #[nwg_control(text: localization::text("option.send.log"), size: (200, 24), position: (790, 774), flags: "VISIBLE|TAB_STOP")]
+    send_log: nwg::CheckBox,
 }
 
 impl SettingsApp {
@@ -481,9 +494,12 @@ impl SettingsApp {
             .set_check_state(check_state(settings.tab_after_match_template_failed));
         self.api_key_in_env
             .set_check_state(check_state(settings.api_key_in_env));
+        self.upload_image_when_answer_is_none
+            .set_check_state(check_state(settings.upload_image_when_answer_is_none));
+        self.send_log
+            .set_check_state(check_state(settings.send_log));
 
-        self.api_key
-            .set_readonly(settings.api_key_in_env);
+        self.api_key.set_readonly(settings.api_key_in_env);
     }
 
     /// 对应 `Form1.SaveConfig`：把界面上的值攒成 [`Settings`] 并写回文件。
@@ -531,6 +547,9 @@ impl SettingsApp {
             tab_after_match_template_failed: self.tab_after_match_template_failed.check_state()
                 == nwg::CheckBoxState::Checked,
             api_key_in_env: self.api_key_in_env.check_state() == nwg::CheckBoxState::Checked,
+            upload_image_when_answer_is_none: self.upload_image_when_answer_is_none.check_state()
+                == nwg::CheckBoxState::Checked,
+            send_log: self.send_log.check_state() == nwg::CheckBoxState::Checked,
         };
 
         if let Err(e) = settings.save(&self.system_text.text()) {

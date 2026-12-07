@@ -52,13 +52,18 @@ pub struct Settings {
     pub max_output: u16,
     pub simulate_output_speed: bool,
     pub rest_schedule: String,
-    pub tab_after_match_template_failed:bool,
-    pub api_key_in_env:bool,
+    pub tab_after_match_template_failed: bool,
+    pub api_key_in_env: bool,
 
     /// 模型把图片/音频/文件以 http(s) 链接给出时，是否下载到本地再上传。
     pub remote_images: bool,
     pub remote_audios: bool,
     pub remote_files: bool,
+
+    /// 模型没有给出文字回答时，是否仍然上传一张图片。
+    pub upload_image_when_answer_is_none: bool,
+    /// 把运行日志附在消息后面一起发送（调试用）。
+    pub send_log: bool,
 }
 
 impl Default for Settings {
@@ -88,12 +93,15 @@ impl Default for Settings {
             max_output: 500,
             simulate_output_speed: false,
             rest_schedule: String::from("0,1,2,3,4,5,6,7,8"),
-            tab_after_match_template_failed:false,
-            api_key_in_env:false,
+            tab_after_match_template_failed: false,
+            api_key_in_env: false,
 
             remote_images: true,
             remote_audios: false,
             remote_files: false,
+
+            upload_image_when_answer_is_none: true,
+            send_log: false,
         }
     }
 }
@@ -157,12 +165,21 @@ impl Settings {
             max_output: get_u16("max_output", 500).min(500),
             simulate_output_speed: get_bool("simulate_output_speed", d.simulate_output_speed),
             rest_schedule: get_str("rest_schedule", &d.rest_schedule),
-            tab_after_match_template_failed:get_bool("tab_after_match_template_failed",d.tab_after_match_template_failed),
-            api_key_in_env:get_bool("api_key_in_env",d.api_key_in_env),
+            tab_after_match_template_failed: get_bool(
+                "tab_after_match_template_failed",
+                d.tab_after_match_template_failed,
+            ),
+            api_key_in_env: get_bool("api_key_in_env", d.api_key_in_env),
 
             remote_images: get_bool("remote_images", d.remote_images),
             remote_audios: get_bool("remote_audios", d.remote_audios),
             remote_files: get_bool("remote_files", d.remote_files),
+
+            upload_image_when_answer_is_none: get_bool(
+                "upload_image_when_answer_is_none",
+                d.upload_image_when_answer_is_none,
+            ),
+            send_log: get_bool("send_log", d.send_log),
         }
     }
 
@@ -191,7 +208,7 @@ impl Settings {
             ));
         }
 
-        let values: [(&str, String); 28] = [
+        let values: [(&str, String); 30] = [
             ("version", self.version.clone()),
             ("name", self.name.clone()),
             ("width", self.width.to_string()),
@@ -219,14 +236,24 @@ impl Settings {
             ("sleep", self.sleep.to_string()),
             ("mouse_smooth_move", bool_text(self.mouse_smooth_move)),
             ("max_output", self.max_output.to_string()),
-            ("simulate_output_speed",bool_text(self.simulate_output_speed)),
-            ("rest_schedule",self.rest_schedule.to_string()),
-            ("tab_after_match_template_failed",bool_text(self.tab_after_match_template_failed)),
-            ("api_key_in_env",bool_text(self.api_key_in_env)),
+            (
+                "simulate_output_speed",
+                bool_text(self.simulate_output_speed),
+            ),
+            ("rest_schedule", self.rest_schedule.to_string()),
+            (
+                "tab_after_match_template_failed",
+                bool_text(self.tab_after_match_template_failed),
+            ),
+            ("api_key_in_env", bool_text(self.api_key_in_env)),
             ("remote_images", bool_text(self.remote_images)),
             ("remote_audios", bool_text(self.remote_audios)),
-            ("remote_files", bool_text(self.remote_files))
-
+            ("remote_files", bool_text(self.remote_files)),
+            (
+                "upload_image_when_answer_is_none",
+                bool_text(self.upload_image_when_answer_is_none),
+            ),
+            ("send_log", bool_text(self.send_log)),
         ];
         for (key, value) in values {
             ini.set(SECTION, key, Some(value));
@@ -335,9 +362,18 @@ mod tests {
         assert!(written.contains("width = 1600"));
         assert!(written.contains("withimage = true"));
         assert!(written.contains("modelname = gpt-x"));
-        assert!(written.contains("remote_images = true"), "remote_images 没写进去:\n{written}");
-        assert!(written.contains("remote_audios = true"), "remote_audios 没写进去:\n{written}");
-        assert!(written.contains("remote_files = true"), "remote_files 没写进去:\n{written}");
+        assert!(
+            written.contains("remote_images = true"),
+            "remote_images 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("remote_audios = true"),
+            "remote_audios 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("remote_files = true"),
+            "remote_files 没写进去:\n{written}"
+        );
         assert_eq!(fs::read_to_string(&system).unwrap(), "系统提示");
 
         let reloaded = Settings::load_from(&config);
@@ -351,6 +387,37 @@ mod tests {
         assert!(reloaded.remote_images);
         assert!(reloaded.remote_audios);
         assert!(reloaded.remote_files);
+    }
+
+    /// 两个新开关：默认值、写盘、再读回都要对得上。
+    #[test]
+    fn new_switches_round_trip() {
+        let dir = temp_dir("option3-config-new-switches");
+        let config = dir.join("config.ini");
+        let system = dir.join("system.txt");
+
+        let defaults = Settings::default();
+        assert!(defaults.upload_image_when_answer_is_none);
+        assert!(!defaults.send_log);
+
+        let mut settings = defaults.clone();
+        settings.upload_image_when_answer_is_none = false;
+        settings.send_log = true;
+        settings.save_to(&config, "系统提示", &system).unwrap();
+
+        let written = fs::read_to_string(&config).unwrap();
+        assert!(
+            written.contains("upload_image_when_answer_is_none = false"),
+            "upload_image_when_answer_is_none 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("send_log = true"),
+            "send_log 没写进去:\n{written}"
+        );
+
+        let reloaded = Settings::load_from(&config);
+        assert!(!reloaded.upload_image_when_answer_is_none);
+        assert!(reloaded.send_log);
     }
 
     #[test]
