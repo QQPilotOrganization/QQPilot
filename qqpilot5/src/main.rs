@@ -16,6 +16,7 @@ mod positions;
 mod rest_schedule;
 mod spinner;
 mod tiny_lang_jaccard;
+mod update;
 mod upload;
 mod upload_content;
 mod vision;
@@ -231,6 +232,9 @@ fn main() {
     unsafe { SetConsoleCtrlHandler(Some(console_ctrl_handler), 1) };
 
     let mut answer_model: Option<Answer> = None;
+    // 空闲累计秒数 + 下一次检查更新要攒够多少秒（启动后先查一次，之后每两小时一次）。
+    let mut idle_seconds: u64 = 0;
+    let mut next_update_check: u64 = update::FIRST_CHECK_SECS;
     // let mut copy_points_cache = CachedPoint::new_expired();
     while !CANCELLED.load(Ordering::Relaxed) {
         if rest_schedule::in_schedule(&settings.rest_schedule) {
@@ -248,7 +252,15 @@ fn main() {
         let mut contain = contains_red_dot(settings, chat_list, at_place);
 
         if contain == (0, 0) {
-            sleep::ms(2000);
+            sleep::s(2);
+            idle_seconds += 2;
+            // 只在空闲时偶尔查一次更新；请求在后台线程里跑，提示也由它打印。
+            if !update::has_update() && idle_seconds >= next_update_check {
+                idle_seconds = 0;
+                next_update_check = update::IDLE_CHECK_SECS;
+                update::spawn_check();
+            }
+
             continue;
         }
 
