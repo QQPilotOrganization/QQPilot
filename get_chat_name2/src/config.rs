@@ -13,7 +13,8 @@ use std::path::Path;
 use configparser::ini::Ini;
 
 /// 配置文件里的节名。
-const SECTION: &str = "general";
+const GENERAL: &str = "general";
+const DLL: &str = "dll";
 
 /// 与 qqpilot5 / option3 一致的出厂值。
 const DEFAULT_WIDTH: i32 = 1285;
@@ -25,6 +26,12 @@ const SERVERURL: &str = "serverUrl";
 const APIKEY: &str = "apiKey";
 const API_PROTOCOL: &str = "api";
 const OCR_LANGUAGE: &str = "ocrLanguage";
+
+const DLL_MODEL_PATH: &str = "modelPath";
+const DLL_MODEL_DET: &str = "det";
+const DLL_MODEL_CLS: &str = "cls";
+const DLL_MODEL_REC: &str = "rec";
+const DLL_MODEL_KEYS: &str = "keys";
 /// 界面换算要用的配置。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Config {
@@ -44,6 +51,8 @@ pub enum ApiProtocol {
     ChatCompletion,
     /// `api = umiocr`：本机 Umi-OCR 的 HTTP 接口（`POST /api/ocr`）。
     UmiOcr,
+    /// `api = dll`：本机 `RapidOCR-json.dll`，离线识别，不需要网络和外部进程。
+    Dll,
 }
 
 impl ApiProtocol {
@@ -57,6 +66,7 @@ impl ApiProtocol {
         match normalized.as_str() {
             "cc" | "chatcompletion" => Some(Self::ChatCompletion),
             "umiocr" | "umi" => Some(Self::UmiOcr),
+            "dll" | "rapidocr" => Some(Self::Dll),
             _ => None,
         }
     }
@@ -66,6 +76,7 @@ impl ApiProtocol {
         match self {
             Self::ChatCompletion => "cc",
             Self::UmiOcr => "umiocr",
+            Self::Dll => "dll",
         }
     }
 }
@@ -86,8 +97,67 @@ pub struct ConfigOCR {
     pub api: ApiProtocol,
     /// 可选：Umi-OCR 的 `ocr.language` 参数。留空则不发，由 Umi-OCR 用默认语言。
     pub ocr_language: Option<String>,
+    pub config_ocr_dll: Option<ConfigOCRDll>,
 }
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfigOCRDll {
+    /// 模型所在目录，可以是相对路径（相对当前目录）或绝对路径。
+    pub model_path: String,
+    pub det: String,
+    pub cls: String,
+    pub rec: String,
+    pub keys: String,
+}
+impl ConfigOCRDll {
+    pub fn new(model_path: String, det: String, cls: String, rec: String, keys: String) -> Self {
+        Self {
+            model_path,
+            det,
+            cls,
+            rec,
+            keys,
+        }
+    }
 
+    /// 读 `[dll]` 段，缺项回落到默认值。
+    pub fn load(ini: &Ini) -> Self {
+        let default = Self::default();
+        Self::new(
+            ini.get(DLL, DLL_MODEL_PATH).unwrap_or(default.model_path),
+            ini.get(DLL, DLL_MODEL_DET).unwrap_or(default.det),
+            ini.get(DLL, DLL_MODEL_CLS).unwrap_or(default.cls),
+            ini.get(DLL, DLL_MODEL_REC).unwrap_or(default.rec),
+            ini.get(DLL, DLL_MODEL_KEYS).unwrap_or(default.keys),
+        )
+    }
+
+    /// 把 `[dll]` 里的一个文件名拼成 DLL 要的完整路径。
+    ///
+    /// DLL 的 `OCRCreateEngine` 要的是 4 个文件的**完整路径**，只给文件名会加载失败；
+    /// 但已经带目录的写法（`models\\x.onnx`、`D:\\…\\x.onnx`）原样保留。
+    pub fn resolve(&self, name: &str) -> String {
+        let file = Path::new(name);
+        let model_path = self.model_path.trim();
+        if file.is_absolute() || model_path.is_empty() || file.components().count() > 1 {
+            name.to_string()
+        } else {
+            Path::new(model_path)
+                .join(file)
+                .to_string_lossy()
+                .into_owned()
+        }
+    }
+
+    /// 4 个模型文件的完整路径：det / cls / rec / keys。
+    pub fn model_paths(&self) -> [String; 4] {
+        [
+            self.resolve(&self.det),
+            self.resolve(&self.cls),
+            self.resolve(&self.rec),
+            self.resolve(&self.keys),
+        ]
+    }
+}
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -105,23 +175,43 @@ impl Default for ConfigOCR {
             server_url: String::from("https://example.com/v1"),
             api: ApiProtocol::default(),
             ocr_language: None,
+            config_ocr_dll: None,
+        }
+    }
+}
+impl Default for ConfigOCRDll {
+    fn default() -> Self {
+        Self {
+            model_path: String::from(".\\models"),
+            det: String::from("ch_PP-OCRv4_det_infer.onnx"),
+            cls: String::from("ch_ppocr_mobile_v2.0_cls_infer.onnx"),
+            rec: String::from("rec_ch_PP-OCRv4_infer.onnx"),
+            keys: String::from("dict_chinese.txt"),
         }
     }
 }
 impl ConfigOCR {
     pub fn to_ini(&self, path: &str) -> Result<(), Box<dyn std::error::Error>> {
         let mut config = Ini::new();
-        config.set(SECTION, MODELNAME, Some(self.model_name.clone()));
-        config.set(SECTION, APIKEY, Some(self.api_key.clone()));
-        config.set(SECTION, SERVERURL, Some(self.server_url.clone()));
-        config.set(SECTION, API_PROTOCOL, Some(self.api.as_str().to_string()));
+        config.set(GENERAL, MODELNAME, Some(self.model_name.clone()));
+        config.set(GENERAL, APIKEY, Some(self.api_key.clone()));
+        config.set(GENERAL, SERVERURL, Some(self.server_url.clone()));
+        config.set(GENERAL, API_PROTOCOL, Some(self.api.as_str().to_string()));
         if let Some(language) = self
             .ocr_language
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
         {
-            config.set(SECTION, OCR_LANGUAGE, Some(language.to_string()));
+            config.set(GENERAL, OCR_LANGUAGE, Some(language.to_string()));
+        }
+        if self.api == ApiProtocol::Dll {
+            let dll = self.config_ocr_dll.clone().unwrap_or_default();
+            config.set(DLL, DLL_MODEL_PATH, Some(dll.model_path));
+            config.set(DLL, DLL_MODEL_DET, Some(dll.det));
+            config.set(DLL, DLL_MODEL_CLS, Some(dll.cls));
+            config.set(DLL, DLL_MODEL_REC, Some(dll.rec));
+            config.set(DLL, DLL_MODEL_KEYS, Some(dll.keys));
         }
         let write_options = configparser::ini::WriteOptions::new_with_params(true, 2, 1);
         config.pretty_write(path, &write_options)?;
@@ -133,15 +223,13 @@ impl ConfigOCR {
         let mut ini = Ini::new();
         let _ = ini.load(path);
         // modelName 只有 api=cc 时才用得到，umiocr 可以整条省略。
-        let model_name = ini.get(SECTION, MODELNAME).unwrap_or_default();
+        let model_name = ini.get(GENERAL, MODELNAME).unwrap_or_default();
 
-        let server_url = ini
-            .get(SECTION, SERVERURL)
-            .filter(|value| !value.is_empty())
-            .expect("提供商无效");
+        // serverUrl 只有 cc / umiocr 用得到，dll 可以整条省略（用时再校验）。
+        let server_url = ini.get(GENERAL, SERVERURL).unwrap_or_default();
 
         let api_key = ini
-            .get(SECTION, APIKEY)
+            .get(GENERAL, APIKEY)
             .filter(|value| !value.is_empty())
             .map(|value| {
                 if value == "!INENV!" {
@@ -153,23 +241,28 @@ impl ConfigOCR {
             .unwrap_or(String::from("None"));
 
         // 不写 `api` 时按老配置走 Chat Completion。
-        let api_value = ini.get(SECTION, API_PROTOCOL).unwrap_or_default();
+        let api_value = ini.get(GENERAL, API_PROTOCOL).unwrap_or_default();
         let api = match api_value.trim() {
             "" => ApiProtocol::default(),
             value => ApiProtocol::parse(value)
-                .unwrap_or_else(|| panic!("`api` 配置无效：{value:?}，可选 cc 或 umiocr")),
+                .unwrap_or_else(|| panic!("`api` 配置无效：{value:?}，可选 cc、umiocr 或 dll")),
         };
 
         let ocr_language = ini
-            .get(SECTION, OCR_LANGUAGE)
+            .get(GENERAL, OCR_LANGUAGE)
             .filter(|value| !value.trim().is_empty());
-
+        let config_ocr_dll = if api == ApiProtocol::Dll {
+            Some(ConfigOCRDll::load(&ini))
+        } else {
+            None
+        };
         Self {
             model_name,
             server_url,
             api_key,
             api,
             ocr_language,
+            config_ocr_dll,
         }
     }
 }
@@ -185,17 +278,17 @@ impl Config {
         let default = Self::default();
 
         let width = ini
-            .get(SECTION, "width")
+            .get(GENERAL, "width")
             .and_then(|value| value.trim().parse::<i32>().ok())
             .filter(|value| *value > 0)
             .unwrap_or(default.width);
         let height = ini
-            .get(SECTION, "height")
+            .get(GENERAL, "height")
             .and_then(|value| value.trim().parse::<i32>().ok())
             .filter(|value| *value > 0)
             .unwrap_or(default.height);
         let scale = ini
-            .get(SECTION, "scale")
+            .get(GENERAL, "scale")
             .and_then(|value| value.trim().parse::<f64>().ok())
             .filter(|value| *value > 0.0)
             .unwrap_or(default.scale);
@@ -341,7 +434,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "可选 cc 或 umiocr")]
+    #[should_panic(expected = "可选 cc、umiocr 或 dll")]
     fn unknown_api_panics() {
         let path = temp_file("api-bad.ini", "[general]\nserverUrl = d\napi = paddle\n");
         let _ = ConfigOCR::load(&path);
@@ -355,6 +448,7 @@ mod tests {
             server_url: String::from("http://localhost:1224"),
             api: ApiProtocol::UmiOcr,
             ocr_language: Some(String::from("简体中文")),
+            config_ocr_dll: None,
         };
         let path = temp_file("round-trip.ini", "");
         config.to_ini(path.to_str().unwrap()).unwrap();
@@ -372,5 +466,100 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(!text.to_lowercase().contains("ocrlanguage"), "{text}");
         assert_eq!(ConfigOCR::load(&path).api, ApiProtocol::ChatCompletion);
+    }
+
+    #[test]
+    fn api_dll_reads_model_section() {
+        let path = temp_file(
+            "api-dll.ini",
+            "[general]\nserverUrl = http://localhost:1224\napi = dll\n\n[dll]\nmodelPath = .\\models\ndet = det.onnx\n",
+        );
+        let config = ConfigOCR::load(&path);
+        assert_eq!(config.api, ApiProtocol::Dll);
+        let dll = config.config_ocr_dll.expect("api=dll 时必须读到 [dll] 段");
+        assert_eq!(dll.model_path, ".\\models");
+        assert_eq!(dll.det, "det.onnx");
+        // 没写的项回落到默认值
+        assert_eq!(dll.cls, ConfigOCRDll::default().cls);
+        // 交给 DLL 的必须是完整路径，不能只是文件名
+        assert_eq!(
+            dll.model_paths()[0],
+            Path::new(".\\models")
+                .join("det.onnx")
+                .to_string_lossy()
+                .into_owned()
+        );
+    }
+
+    #[test]
+    fn api_dll_needs_no_server_url() {
+        let path = temp_file(
+            "api-dll-only.ini",
+            "[general]\napi = dll\n\n[dll]\nmodelPath = .\\models\n",
+        );
+        let config = ConfigOCR::load(&path);
+        assert_eq!(config.api, ApiProtocol::Dll);
+        assert_eq!(config.server_url, "");
+        assert!(config.config_ocr_dll.is_some());
+    }
+
+    #[test]
+    fn api_dll_is_case_insensitive() {
+        let path = temp_file(
+            "api-dll-case.ini",
+            "[general]\nserverUrl = d\napi = RapidOCR\n",
+        );
+        assert_eq!(ConfigOCR::load(&path).api, ApiProtocol::Dll);
+    }
+
+    #[test]
+    fn other_apis_ignore_dll_section() {
+        let path = temp_file(
+            "api-cc-dll.ini",
+            "[general]\nmodelName = m\nserverUrl = d\napi = cc\n\n[dll]\nmodelPath = x\n",
+        );
+        assert_eq!(ConfigOCR::load(&path).config_ocr_dll, None);
+    }
+
+    #[test]
+    fn dll_model_paths_resolve() {
+        let dll = ConfigOCRDll::new(
+            String::from(".\\models"),
+            String::from("det.onnx"),
+            String::from("sub\\cls.onnx"),
+            String::from("D:\\models\\rec.onnx"),
+            String::from("dict_chinese.txt"),
+        );
+        // 只给文件名 → 拼上 modelPath
+        assert_eq!(dll.resolve("det.onnx"), ".\\models\\det.onnx");
+        // 已经带目录 / 绝对路径 → 原样保留
+        assert_eq!(dll.resolve("sub\\cls.onnx"), "sub\\cls.onnx");
+        assert_eq!(dll.resolve("D:\\models\\rec.onnx"), "D:\\models\\rec.onnx");
+        // modelPath 为空 → 原样保留
+        let no_dir = ConfigOCRDll::new(
+            String::new(),
+            String::from("det.onnx"),
+            String::from("cls.onnx"),
+            String::from("rec.onnx"),
+            String::from("keys.txt"),
+        );
+        assert_eq!(no_dir.model_paths()[0], "det.onnx");
+    }
+
+    #[test]
+    fn to_ini_writes_dll_section() {
+        let config = ConfigOCR {
+            api: ApiProtocol::Dll,
+            config_ocr_dll: Some(ConfigOCRDll::default()),
+            ..ConfigOCR::default()
+        };
+        let path = temp_file("dll-round-trip.ini", "");
+        config.to_ini(path.to_str().unwrap()).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.to_lowercase().contains("[dll]"), "{text}");
+        assert!(text.to_lowercase().contains("modelpath"), "{text}");
+        let loaded = ConfigOCR::load(&path);
+        assert_eq!(loaded.api, ApiProtocol::Dll);
+        assert_eq!(loaded.config_ocr_dll, Some(ConfigOCRDll::default()));
     }
 }

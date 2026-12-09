@@ -3,9 +3,9 @@ use std::{path::Path, vec};
 use image::DynamicImage;
 mod completion;
 
-use base64::prelude::*;
 use win_screenshot::prelude::*;
 mod config;
+pub mod rapidocr;
 mod umiocr;
 const CHAT_NAME_BBOX_POSSIBLE_SIZE: (u32, u32, u32, u32) = (237, 46, 534, 40);
 const DEFAULT_SIZE: (u32, u32) = (1280, 720);
@@ -37,7 +37,7 @@ fn dynamic_image_to_base64(img: &DynamicImage, format: ImageFormat) -> image::Im
     let mut buf = Vec::new();
     // write_to 需要 Write + Seek，所以用 Cursor 包一下 Vec
     img.write_to(&mut Cursor::new(&mut buf), format)?;
-    Ok(STANDARD.encode(&buf))
+    Ok(base64::Engine::encode(&STANDARD, &buf))
 }
 
 const fn to_relative_rect(rect: (u32, u32, u32, u32), size: (u32, u32)) -> (f64, f64, f64, f64) {
@@ -123,6 +123,7 @@ fn main() {
             recognize_with_chat_completion(&config_self, &cropped_image, &agent)
         }
         config::ApiProtocol::UmiOcr => recognize_with_umi_ocr(&config_self, &cropped_image, &agent),
+        config::ApiProtocol::Dll => recognize_with_rapid_ocr(&config_self, &cropped_image),
     }
 }
 
@@ -155,6 +156,9 @@ fn recognize_with_chat_completion(
 ) {
     if config.model_name.trim().is_empty() {
         panic!("api=cc 时必须配置 modelName。");
+    }
+    if config.server_url.trim().is_empty() {
+        panic!("api=cc 时必须配置 serverUrl。");
     }
     let base64image = to_data_url(cropped_image, ImageFormat::Jpeg).expect("转换Base64失败");
 
@@ -210,6 +214,9 @@ fn recognize_with_umi_ocr(
     cropped_image: &DynamicImage,
     agent: &ureq::Agent,
 ) {
+    if config.server_url.trim().is_empty() {
+        panic!("api=umiocr 时必须配置 serverUrl（如 http://localhost:1224）。");
+    }
     let base64image =
         dynamic_image_to_base64(cropped_image, ImageFormat::Jpeg).expect("转换Base64失败");
     let result = umiocr::recognize(
@@ -231,5 +238,22 @@ fn recognize_with_umi_ocr(
         Err(err) => panic!("{err}"),
     }
 }
-
-//不知道该写什么测试
+/// `api = dll`：用本机的 `RapidOCR-json.dll` 离线识别（实现在 `rapidocr` 模块）。
+fn recognize_with_rapid_ocr(config: &config::ConfigOCR, cropped_image: &DynamicImage) {
+    let models = config
+        .config_ocr_dll
+        .as_ref()
+        .expect("api=dll 时没有读到 [dll] 段的模型配置");
+    match rapidocr::recognize(models, cropped_image) {
+        Ok(Some(text)) => {
+            let text = text.trim();
+            if text.is_empty() {
+                eprintln!("RapidOCR: 图片里没有文字。");
+            } else {
+                println!("{text}");
+            }
+        }
+        Ok(None) => eprintln!("RapidOCR: 图片里没有文字。"),
+        Err(err) => panic!("{err}"),
+    }
+}

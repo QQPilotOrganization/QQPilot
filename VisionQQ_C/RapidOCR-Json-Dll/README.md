@@ -1,7 +1,7 @@
 # RapidOCR-json-Dll
 修改自[RapidOCR-json](https://github.com/hiroi-sora/RapidOCR-json),提供了C/C++的dll导出。
 
-`models`只提供了一组模型,更完整的模型 -> https://github.com/hiroi-sora/RapidOCR-json/blob/main/models.7z
+`QQPilot\DLC\1x64\getChatName2\models`只提供了一组模型,更完整的模型 -> https://github.com/hiroi-sora/RapidOCR-json/blob/main/models.7z
 
 ## 1. 快速开始（VS 2026 · C DLL）
 

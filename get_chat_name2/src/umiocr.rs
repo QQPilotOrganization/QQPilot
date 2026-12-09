@@ -365,13 +365,32 @@ mod tests {
     fn live_recognize_cropped_jpg() {
         let url = std::env::var("UMI_OCR_TEST_URL")
             .unwrap_or_else(|_| String::from("http://127.0.0.1:1224"));
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("cropped.jpg");
-        let image = std::fs::read(&path).expect("读不到 cropped.jpg，先跑一次程序生成它");
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        // 优先用固定的测试图；没有就退回调试时存下来的 cropped.jpg。
+        let path = match std::env::var("UMI_OCR_TEST_IMAGE") {
+            Ok(image) => std::path::PathBuf::from(image),
+            Err(_) if manifest.join("11.png").is_file() => manifest.join("11.png"),
+            Err(_) => manifest.join("cropped.jpg"),
+        };
+        let image = match std::fs::read(&path) {
+            Ok(image) => image,
+            Err(err) => {
+                println!("跳过：读不到 {}（{err}）", path.display());
+                return;
+            }
+        };
         let base64 = STANDARD.encode(&image);
         let language = std::env::var("UMI_OCR_TEST_LANGUAGE").ok();
-        let text = recognize(&crate::build_agent(), &url, &base64, language.as_deref())
-            .expect("请求 Umi-OCR 失败");
-        println!("{url} => {text:?}");
+        let text = match recognize(&crate::build_agent(), &url, &base64, language.as_deref()) {
+            Ok(text) => text,
+            // Umi-OCR 没启动时直接跳过，别把 `--ignored` 跑成一片红。
+            Err(Error::Request { source, .. }) => {
+                println!("跳过：连不上 {url}（{source}）");
+                return;
+            }
+            Err(err) => panic!("请求 Umi-OCR 失败：{err}"),
+        };
+        println!("{} => {text:?}", path.display());
         assert!(
             text.is_some_and(|text| !text.trim().is_empty()),
             "Umi-OCR 没有识别出文字"
