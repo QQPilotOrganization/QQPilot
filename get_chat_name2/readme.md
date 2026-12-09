@@ -19,7 +19,7 @@ api=cc
 | ---------- | ------------------------------------------------------------------------ |
 | `cc`（默认）(推荐)| OpenAI 兼容的 Chat Completion 接口，把截图发给多模态模型，让它读出群名。 使用llama.cpp等工具可以实现本地调用。|
 | `umiocr`   | 本机 [Umi-OCR](https://github.com/hiroi-sora/Umi-OCR) 的 HTTP 接口。      |
-| `dll`      | (仅x64)随程序附带的 `RapidOCR-json.dll`，完全离线、不需要装任何东西。            |
+| `dll`      | (仅x64,ARM64未测试)随程序附带的 `RapidOCR-json.dll`，完全离线、不需要装任何东西。            |
 
 
 不写 `api` 时按 `cc` 处理（兼容老配置）。
