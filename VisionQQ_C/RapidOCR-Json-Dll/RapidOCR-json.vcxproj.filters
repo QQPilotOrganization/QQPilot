@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="include">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src">
+      <UniqueIdentifier>{93995380-89BD-4B04-88EB-625FBE52EBFB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\net">
+      <UniqueIdentifier>{67DA6AB6-F800-4C08-8B7A-83BB121AAD01}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="include\RapidOcrApi.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RapidOcrApi.hpp">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\RapidOcrCppApi.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\OcrLite.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\OcrStruct.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\OcrUtils.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\OcrResultUtils.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\DbNet.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\AngleNet.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\CrnnNet.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\tools.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\tools_flags.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\main.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\version.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\base64.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\clipper.hpp">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\getopt.h">
+      <Filter>include</Filter>
+    </ClInclude>
+    <ClInclude Include="include\nlohmann_json.hpp">
+      <Filter>include</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\RapidOcrApi.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RapidOcrCppApi.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\OcrLite.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\OcrUtils.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\OcrResultUtils.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\DbNet.cpp">
+      <Filter>src\net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\AngleNet.cpp">
+      <Filter>src\net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\CrnnNet.cpp">
+      <Filter>src\net</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tools.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\base64.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\clipper.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\getopt.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

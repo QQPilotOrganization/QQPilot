@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RapidOCR-json 标准 Visual Studio 2026 工程（C DLL / x64）
+
+  说明：
+    * 输出 RapidOCR-json.dll，导出 include/RapidOcrApi.h 中的 C 接口。
+    * 依赖 cpp/onnxruntime-static 与 cpp/opencv-static 中的 Release 静态库，
+      因此 Debug 配置同样使用 Release CRT(/MT)，仅关闭优化并生成 PDB。
+    * 所有路径均相对于本工程文件，克隆仓库后无需修改即可编译。
+-->
+<Project DefaultTargets="Build" ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|ARM64">
+      <Configuration>Debug</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64">
+      <Configuration>Release</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <ProjectGuid>{9C4F2E31-6B7A-4F1E-9D2C-3A5B8E7D1C40}</ProjectGuid>
+    <RootNamespace>RapidOCRjson</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings" />
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <!-- 直接用 msbuild 编译 .vcxproj 时 SolutionDir 未定义，回退到工程目录 -->
+    <SolutionDir Condition="'$(SolutionDir)'==''">$(ProjectDir)</SolutionDir>
+    <OutDir>$(ProjectDir)build\bin\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)build\obj\$(Configuration)\</IntDir>
+    <TargetName>RapidOCR-json</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;RAPIDOCR_EXPORTS;__CLIB__;UNICODE;_UNICODE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)onnxruntime-static\windows-x64\include;$(ProjectDir)opencv-static\windows-x64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <DisableSpecificWarnings>4819;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(ProjectDir)onnxruntime-static\windows-x64\lib;$(ProjectDir)opencv-static\windows-x64\x64\vc16\staticlib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>onnxruntime_session.lib;onnxruntime_optimizer.lib;onnxruntime_providers.lib;onnxruntime_framework.lib;onnxruntime_graph.lib;onnxruntime_util.lib;onnxruntime_mlas.lib;onnxruntime_common.lib;onnxruntime_flatbuffers.lib;onnx.lib;onnx_proto.lib;libprotobuf-lite.lib;re2.lib;flatbuffers.lib;absl_base.lib;absl_throw_delegate.lib;absl_raw_hash_set.lib;absl_hash.lib;absl_city.lib;absl_low_level_hash.lib;absl_raw_logging_internal.lib;cpuinfo.lib;clog.lib;absl_cord.lib;absl_cordz_info.lib;absl_cord_internal.lib;absl_cordz_functions.lib;absl_cordz_handle.lib;absl_hashtablez_sampler.lib;absl_exponential_biased.lib;absl_synchronization.lib;absl_graphcycles_internal.lib;absl_stacktrace.lib;absl_symbolize.lib;absl_malloc_internal.lib;absl_debugging_internal.lib;absl_demangle_internal.lib;absl_time.lib;absl_civil_time.lib;absl_time_zone.lib;absl_bad_optional_access.lib;absl_strings.lib;absl_strings_internal.lib;absl_bad_variant_access.lib;absl_spinlock_wait.lib;absl_int128.lib;absl_log_severity.lib;opencv_core460.lib;opencv_features2d460.lib;opencv_highgui460.lib;opencv_imgcodecs460.lib;opencv_imgproc460.lib;opencv_photo460.lib;opencv_video460.lib;libjpeg-turbo.lib;libwebp.lib;libpng.lib;libtiff.lib;libopenjp2.lib;IlmImf.lib;zlib.lib;comctl32.lib;ole32.lib;setupapi.lib;ws2_32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib;kernel32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;RAPIDOCR_EXPORTS;__CLIB__;UNICODE;_UNICODE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)onnxruntime-static\windows-x64\include;$(ProjectDir)opencv-static\windows-x64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <DisableSpecificWarnings>4819;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(ProjectDir)onnxruntime-static\windows-x64\lib;$(ProjectDir)opencv-static\windows-x64\x64\vc16\staticlib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>onnxruntime_session.lib;onnxruntime_optimizer.lib;onnxruntime_providers.lib;onnxruntime_framework.lib;onnxruntime_graph.lib;onnxruntime_util.lib;onnxruntime_mlas.lib;onnxruntime_common.lib;onnxruntime_flatbuffers.lib;onnx.lib;onnx_proto.lib;libprotobuf-lite.lib;re2.lib;flatbuffers.lib;absl_base.lib;absl_throw_delegate.lib;absl_raw_hash_set.lib;absl_hash.lib;absl_city.lib;absl_low_level_hash.lib;absl_raw_logging_internal.lib;cpuinfo.lib;clog.lib;absl_cord.lib;absl_cordz_info.lib;absl_cord_internal.lib;absl_cordz_functions.lib;absl_cordz_handle.lib;absl_hashtablez_sampler.lib;absl_exponential_biased.lib;absl_synchronization.lib;absl_graphcycles_internal.lib;absl_stacktrace.lib;absl_symbolize.lib;absl_malloc_internal.lib;absl_debugging_internal.lib;absl_demangle_internal.lib;absl_time.lib;absl_civil_time.lib;absl_time_zone.lib;absl_bad_optional_access.lib;absl_strings.lib;absl_strings_internal.lib;absl_bad_variant_access.lib;absl_spinlock_wait.lib;absl_int128.lib;absl_log_severity.lib;opencv_core460.lib;opencv_features2d460.lib;opencv_highgui460.lib;opencv_imgcodecs460.lib;opencv_imgproc460.lib;opencv_photo460.lib;opencv_video460.lib;libjpeg-turbo.lib;libwebp.lib;libpng.lib;libtiff.lib;libopenjp2.lib;IlmImf.lib;zlib.lib;comctl32.lib;ole32.lib;setupapi.lib;ws2_32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib;kernel32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <Optimization>MaxSpeed</Optimization>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;RAPIDOCR_EXPORTS;__CLIB__;UNICODE;_UNICODE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)onnxruntime-static\windows-x64\include;$(ProjectDir)opencv-static\windows-x64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <DisableSpecificWarnings>4819;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(ProjectDir)onnxruntime-static\windows-x64\lib;$(ProjectDir)opencv-static\windows-x64\x64\vc16\staticlib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>onnxruntime_session.lib;onnxruntime_optimizer.lib;onnxruntime_providers.lib;onnxruntime_framework.lib;onnxruntime_graph.lib;onnxruntime_util.lib;onnxruntime_mlas.lib;onnxruntime_common.lib;onnxruntime_flatbuffers.lib;onnx.lib;onnx_proto.lib;libprotobuf-lite.lib;re2.lib;flatbuffers.lib;absl_base.lib;absl_throw_delegate.lib;absl_raw_hash_set.lib;absl_hash.lib;absl_city.lib;absl_low_level_hash.lib;absl_raw_logging_internal.lib;cpuinfo.lib;clog.lib;absl_cord.lib;absl_cordz_info.lib;absl_cord_internal.lib;absl_cordz_functions.lib;absl_cordz_handle.lib;absl_hashtablez_sampler.lib;absl_exponential_biased.lib;absl_synchronization.lib;absl_graphcycles_internal.lib;absl_stacktrace.lib;absl_symbolize.lib;absl_malloc_internal.lib;absl_debugging_internal.lib;absl_demangle_internal.lib;absl_time.lib;absl_civil_time.lib;absl_time_zone.lib;absl_bad_optional_access.lib;absl_strings.lib;absl_strings_internal.lib;absl_bad_variant_access.lib;absl_spinlock_wait.lib;absl_int128.lib;absl_log_severity.lib;opencv_core460.lib;opencv_features2d460.lib;opencv_highgui460.lib;opencv_imgcodecs460.lib;opencv_imgproc460.lib;opencv_photo460.lib;opencv_video460.lib;libjpeg-turbo.lib;libwebp.lib;libpng.lib;libtiff.lib;libopenjp2.lib;IlmImf.lib;zlib.lib;comctl32.lib;ole32.lib;setupapi.lib;ws2_32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib;kernel32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <Optimization>MaxSpeed</Optimization>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;RAPIDOCR_EXPORTS;__CLIB__;UNICODE;_UNICODE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)onnxruntime-static\windows-x64\include;$(ProjectDir)opencv-static\windows-x64\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <DisableSpecificWarnings>4819;4996</DisableSpecificWarnings>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalLibraryDirectories>$(ProjectDir)onnxruntime-static\windows-x64\lib;$(ProjectDir)opencv-static\windows-x64\x64\vc16\staticlib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>onnxruntime_session.lib;onnxruntime_optimizer.lib;onnxruntime_providers.lib;onnxruntime_framework.lib;onnxruntime_graph.lib;onnxruntime_util.lib;onnxruntime_mlas.lib;onnxruntime_common.lib;onnxruntime_flatbuffers.lib;onnx.lib;onnx_proto.lib;libprotobuf-lite.lib;re2.lib;flatbuffers.lib;absl_base.lib;absl_throw_delegate.lib;absl_raw_hash_set.lib;absl_hash.lib;absl_city.lib;absl_low_level_hash.lib;absl_raw_logging_internal.lib;cpuinfo.lib;clog.lib;absl_cord.lib;absl_cordz_info.lib;absl_cord_internal.lib;absl_cordz_functions.lib;absl_cordz_handle.lib;absl_hashtablez_sampler.lib;absl_exponential_biased.lib;absl_synchronization.lib;absl_graphcycles_internal.lib;absl_stacktrace.lib;absl_symbolize.lib;absl_malloc_internal.lib;absl_debugging_internal.lib;absl_demangle_internal.lib;absl_time.lib;absl_civil_time.lib;absl_time_zone.lib;absl_bad_optional_access.lib;absl_strings.lib;absl_strings_internal.lib;absl_bad_variant_access.lib;absl_spinlock_wait.lib;absl_int128.lib;absl_log_severity.lib;opencv_core460.lib;opencv_features2d460.lib;opencv_highgui460.lib;opencv_imgcodecs460.lib;opencv_imgproc460.lib;opencv_photo460.lib;opencv_video460.lib;libjpeg-turbo.lib;libwebp.lib;libpng.lib;libtiff.lib;libopenjp2.lib;IlmImf.lib;zlib.lib;comctl32.lib;ole32.lib;setupapi.lib;ws2_32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib;kernel32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="include\AngleNet.h" />
+    <ClInclude Include="include\CrnnNet.h" />
+    <ClInclude Include="include\DbNet.h" />
+    <ClInclude Include="include\OcrLite.h" />
+    <ClInclude Include="include\OcrResultUtils.h" />
+    <ClInclude Include="include\OcrStruct.h" />
+    <ClInclude Include="include\OcrUtils.h" />
+    <ClInclude Include="include\RapidOcrApi.h" />
+    <ClInclude Include="include\RapidOcrApi.hpp" />
+    <ClInclude Include="include\RapidOcrCppApi.h" />
+    <ClInclude Include="include\base64.h" />
+    <ClInclude Include="include\clipper.hpp" />
+    <ClInclude Include="include\getopt.h" />
+    <ClInclude Include="include\main.h" />
+    <ClInclude Include="include\nlohmann_json.hpp" />
+    <ClInclude Include="include\tools.h" />
+    <ClInclude Include="include\tools_flags.h" />
+    <ClInclude Include="include\version.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\AngleNet.cpp" />
+    <ClCompile Include="src\CrnnNet.cpp" />
+    <ClCompile Include="src\DbNet.cpp" />
+    <ClCompile Include="src\OcrLite.cpp" />
+    <ClCompile Include="src\OcrResultUtils.cpp" />
+    <ClCompile Include="src\OcrUtils.cpp" />
+    <ClCompile Include="src\RapidOcrApi.cpp" />
+    <ClCompile Include="src\RapidOcrCppApi.cpp" />
+    <ClCompile Include="src\base64.cpp" />
+    <ClCompile Include="src\clipper.cpp" />
+    <ClCompile Include="src\getopt.cpp" />
+    <ClCompile Include="src\tools.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets" />
+</Project>
