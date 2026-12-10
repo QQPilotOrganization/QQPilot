@@ -34,8 +34,6 @@
 
 [工作原理](documentation/工作原理.md)
 
-[不同平台的版本差异](documentation/diff.md)
-
 [内置模型](documentation/TinyLangJaccardReadme.md)
 
 [开发者](documentation/compile.md)
