@@ -147,6 +147,9 @@ mod tests {
     "option.server.builtin": "内置模型",
     "option.server.custom": "自定义",
     "option.mouse.smooth": "平滑鼠标移动",
+    "option.random.offset": "随机点击偏移",
+    "option.random.offset.max": "普通偏移(px)",
+    "option.red.dot.offset": "红点偏移(px)",
 
     "option.group.basic": "基本",
     "option.group.model": "模型与接口",

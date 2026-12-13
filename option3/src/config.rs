@@ -49,6 +49,12 @@ pub struct Settings {
 
     pub sleep: u32,
     pub mouse_smooth_move: bool,
+    /// 点击时是否加随机偏移（避免每次都点同一个像素）。
+    pub random_offset: bool,
+    /// 普通点击的随机偏移幅度：上下左右各最多这么多像素。
+    pub random_offset_max: u32,
+    /// 红点点击往左上角偏移的幅度：最多这么多像素。
+    pub red_dot_offset: u32,
     pub max_output: u16,
     pub simulate_output_speed: bool,
     pub rest_schedule: String,
@@ -90,6 +96,9 @@ impl Default for Settings {
             tab_times: 8,
             sleep: 0,
             mouse_smooth_move: false,
+            random_offset: true,
+            random_offset_max: 10,
+            red_dot_offset: 20,
             max_output: 500,
             simulate_output_speed: false,
             rest_schedule: String::from("0,1,2,3,4,5,6,7,8"),
@@ -162,6 +171,9 @@ impl Settings {
             tab_times: get_i32("tab_times", d.tab_times),
             sleep: get_u32("sleep", d.sleep),
             mouse_smooth_move: get_bool("mouse_smooth_move", d.mouse_smooth_move),
+            random_offset: get_bool("random_offset", d.random_offset),
+            random_offset_max: get_u32("random_offset_max", d.random_offset_max),
+            red_dot_offset: get_u32("red_dot_offset", d.red_dot_offset),
             max_output: get_u16("max_output", 500).min(500),
             simulate_output_speed: get_bool("simulate_output_speed", d.simulate_output_speed),
             rest_schedule: get_str("rest_schedule", &d.rest_schedule),
@@ -208,7 +220,7 @@ impl Settings {
             ));
         }
 
-        let values: [(&str, String); 30] = [
+        let values: [(&str, String); 33] = [
             ("version", self.version.clone()),
             ("name", self.name.clone()),
             ("width", self.width.to_string()),
@@ -235,6 +247,9 @@ impl Settings {
             ("tab_times", self.tab_times.to_string()),
             ("sleep", self.sleep.to_string()),
             ("mouse_smooth_move", bool_text(self.mouse_smooth_move)),
+            ("random_offset", bool_text(self.random_offset)),
+            ("random_offset_max", self.random_offset_max.to_string()),
+            ("red_dot_offset", self.red_dot_offset.to_string()),
             ("max_output", self.max_output.to_string()),
             (
                 "simulate_output_speed",
@@ -418,6 +433,44 @@ mod tests {
         let reloaded = Settings::load_from(&config);
         assert!(!reloaded.upload_image_when_answer_is_none);
         assert!(reloaded.send_log);
+    }
+
+    /// 随机点击偏移的三项设置：默认值、写盘、再读回都要对得上。
+    #[test]
+    fn random_offset_round_trip() {
+        let dir = temp_dir("option3-config-random-offset");
+        let config = dir.join("config.ini");
+        let system = dir.join("system.txt");
+
+        let defaults = Settings::default();
+        assert!(defaults.random_offset);
+        assert_eq!(defaults.random_offset_max, 10);
+        assert_eq!(defaults.red_dot_offset, 20);
+
+        let mut settings = defaults.clone();
+        settings.random_offset = false;
+        settings.random_offset_max = 30;
+        settings.red_dot_offset = 5;
+        settings.save_to(&config, "系统提示", &system).unwrap();
+
+        let written = fs::read_to_string(&config).unwrap();
+        assert!(
+            written.contains("random_offset = false"),
+            "random_offset 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("random_offset_max = 30"),
+            "random_offset_max 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("red_dot_offset = 5"),
+            "red_dot_offset 没写进去:\n{written}"
+        );
+
+        let reloaded = Settings::load_from(&config);
+        assert!(!reloaded.random_offset);
+        assert_eq!(reloaded.random_offset_max, 30);
+        assert_eq!(reloaded.red_dot_offset, 5);
     }
 
     #[test]

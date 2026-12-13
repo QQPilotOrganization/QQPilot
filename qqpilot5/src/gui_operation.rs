@@ -6,6 +6,8 @@
 use std::thread;
 use std::time::Duration;
 
+use windows_sys::Win32::Security::Authentication::Identity::RtlGenRandom;
+
 use crate::clipboard;
 use crate::config;
 use crate::localization;
@@ -16,6 +18,65 @@ use crate::send::send_message;
 use crate::sleep;
 pub const SEP: &str = "[[NEXT]]";
 
+/// 随机偏移范围：`(min_x, min_y, max_x, max_y)`，单位像素。
+///
+/// 返回的 `(x', y')` 满足 `x - min_x <= x' <= x + max_x`、
+/// `y - min_y <= y' <= y + max_y`；贴到屏幕边缘时按 0 截断。
+pub fn random_offset(x: u32, y: u32, min_x_min_y_max_x_max_y: (u8, u8, u8, u8)) -> (u32, u32) {
+    let (min_x, min_y, max_x, max_y) = min_x_min_y_max_x_max_y;
+    let (entropy_x, entropy_y) = random_u32_pair();
+    (
+        offset_axis(x, min_x, max_x, entropy_x),
+        offset_axis(y, min_y, max_y, entropy_y),
+    )
+}
+
+/// 普通点击用的默认偏移：以 `(x, y)` 为中心，上下左右各最多
+/// `config.ini` 里 `random_offset_max` 个像素（默认 10）。
+pub fn default_random_offset(x: u32, y: u32) -> (u32, u32) {
+    let max = offset_max(config::get().random_offset_max);
+    random_offset(x, y, (max, max, max, max))
+}
+
+/// 红点用的偏移：只往**左上角**偏，最多 `config.ini` 里 `red_dot_offset`
+/// 个像素（默认 20）。
+pub fn red_dot_offset(x: u32, y: u32) -> (u32, u32) {
+    let max = offset_max(config::get().red_dot_offset);
+    // (min_x, min_y, max_x, max_y) = (max, max, 0, 0)：只往左、只往上。
+    random_offset(x, y, (max, max, 0, 0))
+}
+
+/// 单轴偏移：在 `[value - minus, value + plus]` 里均匀取一个点。
+fn offset_axis(value: u32, minus: u8, plus: u8, entropy: u32) -> u32 {
+    let span = u32::from(minus) + u32::from(plus);
+    if span == 0 {
+        return value;
+    }
+    let delta = entropy % (span + 1); // 0..=span
+    let target = i64::from(value) - i64::from(minus) + i64::from(delta);
+    target.clamp(0, i64::from(u32::MAX)) as u32
+}
+
+/// 把配置里的 u32 收敛成 range 用的 u8（0 表示不偏移）。
+fn offset_max(value: u32) -> u8 {
+    value.min(u32::from(u8::MAX)) as u8
+}
+
+/// 用系统自带的 `RtlGenRandom`（`SystemFunction036`）取两个 u32，不引入随机数库。
+///
+/// 取不到随机数时返回 `(0, 0)`（等于"不偏移"）：这只是抗检测用的抖动，
+/// 不值得为了它让程序崩溃。
+fn random_u32_pair() -> (u32, u32) {
+    let mut buffer = [0u8; 8];
+    // SAFETY: 只写入我们自己持有的 8 字节缓冲区，长度与缓冲区大小一致。
+    let ok = unsafe { RtlGenRandom(buffer.as_mut_ptr().cast(), buffer.len() as u32) };
+    if !ok {
+        return (0, 0);
+    }
+    let x = u32::from_ne_bytes(buffer[..4].try_into().expect("4 字节"));
+    let y = u32::from_ne_bytes(buffer[4..].try_into().expect("4 字节"));
+    (x, y)
+}
 // static config:std::sync::OnceLock<config::Config> T;
 /// 对应 `GUIOperation.Init()`：设置 DPI 感知并按需加载 DLL。
 pub fn init() -> bool {
@@ -42,9 +103,33 @@ fn mouse_move_selector(x: u32, y: u32) {
         native::input_event().mouse_goto(x, y);
     }
 }
-/// 对应 `GUIOperation.Click(x, y)`：先平滑移动再左键单击。
+/// 对应 `GUIOperation.Click(x, y)`：左键单击，坐标带随机偏移。
+///
+/// 偏移由 `config.ini` 的 `random_offset` / `random_offset_max` 控制；
+/// 模板匹配出来的"图标左上角"这类小目标请改用 [`click_precise`]，
+/// 否则偏移可能把点击带出图标。
 pub fn click(x: i32, y: i32) -> bool {
+    let (x, y) = if config::get().random_offset {
+        default_random_offset(x as u32, y as u32)
+    } else {
+        (x as u32, y as u32)
+    };
+    native::input_event().l_click(x, y)
+}
+
+/// 不做随机偏移的点击：给模板匹配出来的图标左上角等小目标用。
+pub fn click_precise(x: i32, y: i32) -> bool {
     native::input_event().l_click(x as u32, y as u32)
+}
+
+/// 红点的点击：往**左上角**随机偏移（红点在聊天列表项的角上，左上偏移仍落在同一项里）。
+pub fn click_red_dot(x: i32, y: i32) -> bool {
+    let (x, y) = if config::get().random_offset {
+        red_dot_offset(x as u32, y as u32)
+    } else {
+        (x as u32, y as u32)
+    };
+    native::input_event().l_click(x, y)
 }
 
 /// 对应 `GUIOperation.getAreaCenter`。
@@ -275,13 +360,70 @@ fn paste_text_to_section(text: &str, section: RectI) {
 }
 #[cfg(test)]
 mod tests {
-    use super::{SEP, split_into_char_chunks, split_into_messages};
+    use super::{
+        SEP, default_random_offset, offset_axis, random_offset, red_dot_offset,
+        split_into_char_chunks, split_into_messages,
+    };
     use crate::native;
 
     #[test]
     fn move_test() {
         native::input_event().smooth_mouse_goto(100, 100);
         native::input_event().mouse_goto(50, 800);
+    }
+
+    #[test]
+    fn offset_axis_covers_the_whole_range() {
+        // entropy = 0 取下限，= span 取上限，中间线性落点
+        assert_eq!(offset_axis(100, 10, 5, 0), 90);
+        assert_eq!(offset_axis(100, 10, 5, 10), 100);
+        assert_eq!(offset_axis(100, 10, 5, 15), 105);
+        // 上下都不偏移时原样返回
+        assert_eq!(offset_axis(100, 0, 0, 12345), 100);
+    }
+
+    #[test]
+    fn offset_axis_saturates_at_screen_edge() {
+        // 5 - 20 会变成负数，按 0 截断
+        assert_eq!(offset_axis(5, 20, 0, 0), 0);
+        assert_eq!(offset_axis(5, 20, 0, 20), 5);
+    }
+
+    #[test]
+    fn random_offset_stays_inside_requested_range() {
+        for _ in 0..200 {
+            let (x, y) = random_offset(500, 400, (10, 5, 20, 3));
+            assert!((490..=520).contains(&x), "x 超出范围: {x}");
+            assert!((395..=403).contains(&y), "y 超出范围: {y}");
+        }
+    }
+
+    #[test]
+    fn random_offset_actually_varies() {
+        // 防止 RtlGenRandom 失败后悄悄退化成"永远不偏移"
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..50 {
+            seen.insert(random_offset(1000, 1000, (100, 100, 100, 100)));
+        }
+        assert!(seen.len() > 10, "随机数没有变化: {seen:?}");
+    }
+
+    #[test]
+    fn red_dot_offset_only_goes_up_left() {
+        for _ in 0..100 {
+            let (x, y) = red_dot_offset(1000, 900);
+            assert!(x <= 1000 && y <= 900, "({x},{y}) 应该往左上偏");
+            assert!(x >= 1000 - 255 && y >= 900 - 255, "({x},{y}) 偏太多");
+        }
+    }
+
+    #[test]
+    fn default_offset_is_symmetric() {
+        for _ in 0..100 {
+            let (x, y) = default_random_offset(1000, 900);
+            assert!(x.abs_diff(1000) <= 255, "x 偏太多: {x}");
+            assert!(y.abs_diff(900) <= 255, "y 偏太多: {y}");
+        }
     }
 
     #[test]

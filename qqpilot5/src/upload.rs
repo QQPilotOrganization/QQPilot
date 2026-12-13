@@ -71,7 +71,8 @@ pub fn upload_image(upload_image_possible_actual_size: RectI) {
         gui_operation::hot_key("ctrl", "v");
     } else {
         let (x, y) = found[0];
-        gui_operation::click(
+        // uploadImage.png 是 18x16 的小图标，模板点在图标的左上角，不能加随机偏移。
+        gui_operation::click_precise(
             (x + upload_image_possible_actual_size.0 as u32) as i32,
             (y + upload_image_possible_actual_size.1 as u32) as i32,
         );
@@ -99,7 +100,8 @@ pub fn upload_selected_images(upload_image_possible_actual_size: RectI, file: &s
         gui_operation::hot_key("ctrl", "v");
     } else {
         let (x, y) = found[0];
-        gui_operation::click(
+        // 同上：小图标的左上角，精确点击。
+        gui_operation::click_precise(
             (x + upload_image_possible_actual_size.0 as u32) as i32,
             (y + upload_image_possible_actual_size.1 as u32) as i32,
         );

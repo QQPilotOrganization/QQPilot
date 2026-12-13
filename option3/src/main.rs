@@ -18,7 +18,7 @@ use config::{NULLSTR, Settings};
 use connect_test::{Failure, Outcome, Probe};
 
 const CLIENT_WIDTH: u32 = 1080;
-const CLIENT_HEIGHT: u32 = 810;
+const CLIENT_HEIGHT: u32 = 850;
 
 const MARGIN_RIGHT: i32 = 20;
 const MARGIN_BOTTOM: i32 = 50;
@@ -42,6 +42,10 @@ const WINDOW_HEIGHT_MAX: i32 = 720;
 const TIMEOUT_MIN: i32 = 60;
 
 const MAX_OUTPUT_MAX: u16 = 500;
+
+/// 随机偏移幅度（像素）的上下限：0 表示不偏移，255 是 qqpilot5 那边按 u8 处理的上限。
+const OFFSET_MIN: i32 = 0;
+const OFFSET_MAX: i32 = 255;
 
 /// 弹一个消息框；返回值与 Win32 一致（`IDOK` / `IDCANCEL` / …）。
 ///
@@ -308,50 +312,68 @@ pub struct SettingsApp {
     #[nwg_control(text: localization::text("option.mouse.smooth"), size: (170, 24), position: (724, 604), flags: "VISIBLE|TAB_STOP")]
     mouse_smooth_move: nwg::CheckBox,
 
+    // 随机点击偏移：普通点击 ±N 像素；红点只往左上偏 N 像素
+    #[nwg_control(text: localization::text("option.random.offset"), size: (150, 24), position: (534, 632), flags: "VISIBLE|TAB_STOP")]
+    random_offset: nwg::CheckBox,
+
+    #[nwg_control(text: localization::text("option.random.offset.max"), size: (90, 22), position: (690, 634))]
+    label_random_offset_max: nwg::Label,
+
+    #[nwg_control(size: (48, 26), position: (782, 630), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_events(OnTextInput: [SettingsApp::offset_changed])]
+    random_offset_max: nwg::TextInput,
+
+    #[nwg_control(text: localization::text("option.red.dot.offset"), size: (90, 22), position: (838, 634))]
+    label_red_dot_offset: nwg::Label,
+
+    #[nwg_control(size: (48, 26), position: (930, 630), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_events(OnTextInput: [SettingsApp::offset_changed])]
+    red_dot_offset: nwg::TextInput,
+
     // 远程附件：模型把图片/音频/文件以链接给出时是否下载到本地
-    #[nwg_control(text: localization::text("option.remote.images"), size: (170, 24), position: (534, 632), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(text: localization::text("option.remote.images"), size: (170, 24), position: (534, 664), flags: "VISIBLE|TAB_STOP")]
     remote_images: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.remote.audios"), size: (170, 24), position: (712, 632), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(text: localization::text("option.remote.audios"), size: (170, 24), position: (712, 664), flags: "VISIBLE|TAB_STOP")]
     remote_audios: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.remote.files"), size: (170, 24), position: (890, 632), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(text: localization::text("option.remote.files"), size: (170, 24), position: (890, 664), flags: "VISIBLE|TAB_STOP")]
     remote_files: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.hint.remote"), size: (COL2_W, 12), position: (COL2_X, 656), font: Some(&data.font_hint))]
+    #[nwg_control(text: localization::text("option.hint.remote"), size: (COL2_W, 12), position: (COL2_X, 692), font: Some(&data.font_hint))]
     hint_remote: nwg::Label,
 
     // ================= 右列 · 状态 =================
-    #[nwg_control(text: localization::text("option.group.status"), size: (COL2_W, 20), position: (COL2_X, 672), font: Some(&data.font_heading))]
+    #[nwg_control(text: localization::text("option.group.status"), size: (COL2_W, 20), position: (COL2_X, 712), font: Some(&data.font_heading))]
     heading_status: nwg::Label,
 
-    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 694), background_color: Some([214, 219, 226]))]
+    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 734), background_color: Some([214, 219, 226]))]
     line_status: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.token.count"), size: (90, 22), position: (534, 700))]
+    #[nwg_control(text: localization::text("option.token.count"), size: (90, 22), position: (534, 740))]
     label_token_count: nwg::Label,
 
-    #[nwg_control(text: "0", size: (120, 22), position: (630, 700))]
+    #[nwg_control(text: "0", size: (120, 22), position: (630, 740))]
     token_count: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.reset.token"), size: (140, 26), position: (760, 698))]
+    #[nwg_control(text: localization::text("option.reset.token"), size: (140, 26), position: (760, 738))]
     #[nwg_events(OnButtonClick: [SettingsApp::reset_token_count])]
     button_reset_token: nwg::Button,
 
-    #[nwg_control(text: localization::text("option.tab.after.match.template.failed"), size: (300, 24), position: (250, 710), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(text: localization::text("option.tab.after.match.template.failed"), size: (300, 24), position: (250, 750), flags: "VISIBLE|TAB_STOP")]
     tab_after_match_template_failed: nwg::CheckBox,
 
     // ================= 右列 · 其他 =================
-    #[nwg_control(text: localization::text("option.group.other"), size: (COL2_W, 20), position: (COL2_X, 744), font: Some(&data.font_heading))]
+    #[nwg_control(text: localization::text("option.group.other"), size: (COL2_W, 20), position: (COL2_X, 784), font: Some(&data.font_heading))]
     heading_other: nwg::Label,
 
-    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 766), background_color: Some([214, 219, 226]))]
+    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 806), background_color: Some([214, 219, 226]))]
     line_other: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.upload.image.when.answer.none"), size: (250, 24), position: (534, 774), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(text: localization::text("option.upload.image.when.answer.none"), size: (250, 24), position: (534, 814), flags: "VISIBLE|TAB_STOP")]
     upload_image_when_answer_is_none: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.send.log"), size: (200, 24), position: (790, 774), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(text: localization::text("option.send.log"), size: (200, 24), position: (790, 814), flags: "VISIBLE|TAB_STOP")]
     send_log: nwg::CheckBox,
 }
 
@@ -489,6 +511,12 @@ impl SettingsApp {
         self.sleep.set_text(&settings.sleep.to_string());
         self.mouse_smooth_move
             .set_check_state(check_state(settings.mouse_smooth_move));
+        self.random_offset
+            .set_check_state(check_state(settings.random_offset));
+        self.random_offset_max
+            .set_text(&settings.random_offset_max.to_string());
+        self.red_dot_offset
+            .set_text(&settings.red_dot_offset.to_string());
         self.max_output.set_text(&settings.max_output.to_string());
         self.tab_after_match_template_failed
             .set_check_state(check_state(settings.tab_after_match_template_failed));
@@ -540,6 +568,14 @@ impl SettingsApp {
             },
             sleep: read(&self.sleep, 0),
             mouse_smooth_move: self.mouse_smooth_move.check_state() == nwg::CheckBoxState::Checked,
+            random_offset: self.random_offset.check_state() == nwg::CheckBoxState::Checked,
+            random_offset_max: read(
+                &self.random_offset_max,
+                Settings::default().random_offset_max,
+            )
+            .min(OFFSET_MAX as u32),
+            red_dot_offset: read(&self.red_dot_offset, Settings::default().red_dot_offset)
+                .min(OFFSET_MAX as u32),
             max_output: read(&self.max_output, MAX_OUTPUT_MAX),
             rest_schedule: read(&self.rest_schedule, Settings::default().rest_schedule),
             simulate_output_speed: self.simulate_output_speed.check_state()
@@ -584,6 +620,12 @@ impl SettingsApp {
     }
     fn max_output_changed(&self) {
         clamp_input(&self.max_output, 0, MAX_OUTPUT_MAX.into());
+    }
+
+    /// 随机偏移幅度：夹到 0..=255（qqpilot5 里按 u8 处理，超过会截断）。
+    fn offset_changed(&self) {
+        clamp_input(&self.random_offset_max, OFFSET_MIN, OFFSET_MAX);
+        clamp_input(&self.red_dot_offset, OFFSET_MIN, OFFSET_MAX);
     }
 
     /// 对应 `SendImagePossibility` 的取值变化：把数值回显到左侧标签。

@@ -278,7 +278,7 @@ fn main() {
         ));
         log::reset();
 
-        gui_operation::click(contain.0 as i32, contain.1 as i32);
+        gui_operation::click_red_dot(contain.0 as i32, contain.1 as i32);
         sleep::ms(1000);
         gui_operation::drag_from_to_simple(
             start_dragging.0,
@@ -322,7 +322,8 @@ fn main() {
             sleep::ms(200);
         } else if !copy_points.is_empty() {
             sleep::ms(800);
-            gui_operation::click(
+            // 模板点是复制图标的左上角，偏差会被"随机偏移"带出图标，这里要精确点击。
+            gui_operation::click_precise(
                 (copy_points[0].0 + copy_button_possible.0 as u32) as i32,
                 (copy_points[0].1 + copy_button_possible.1 as u32) as i32,
             );
@@ -623,15 +624,15 @@ fn upload_audios(
     let (record_x, record_y) =
         vision::find_template_point("./record.png", record_audio_possible, true)?;
     log::print(format!("({record_x},{record_y})"));
-    // 2. 点开录音界面
-    gui_operation::click(record_x, record_y);
+    // 2. 点开录音界面（record.png 是 14x18 的小图标，点它的左上角，不能加随机偏移）
+    gui_operation::click_precise(record_x, record_y);
     sleep::ms(200);
 
     // 3. 界面里的操作；无论成功失败都要离开这个界面
     let result = record_all_audios(scale, recording_audio_possible, audios);
     if result.is_ok() {
         // 正常路径：再点一次"录音"按钮退出，然后补一个 esc
-        gui_operation::click(record_x, record_y);
+        gui_operation::click_precise(record_x, record_y);
         sleep::ms(200);
     }
     // 失败时界面可能停在半路，按 esc 兜底（正常路径也保留这个习惯）

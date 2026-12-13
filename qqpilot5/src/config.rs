@@ -89,6 +89,12 @@ pub struct Config {
 
     pub sleep: u32,
     pub mouse_smooth_move: bool,
+    /// 点击时是否加随机偏移（避免每次都点同一个像素）。
+    pub random_offset: bool,
+    /// 普通点击的随机偏移幅度：上下左右各最多这么多像素。
+    pub random_offset_max: u32,
+    /// 红点点击往左上角偏移的幅度：最多这么多像素。
+    pub red_dot_offset: u32,
     pub max_output: u16,
     pub simulate_output_speed: bool,
     pub rest_schedule: String,
@@ -130,6 +136,9 @@ impl Default for Config {
             extra: Map::new(),
             sleep: 0,
             mouse_smooth_move: false,
+            random_offset: true,
+            random_offset_max: 10,
+            red_dot_offset: 20,
             max_output: 500,
             simulate_output_speed: false,
             rest_schedule: String::from("0,1,2,3,4,5,6,7,8"),
@@ -194,6 +203,9 @@ impl Config {
             extra: load_extra(EXTRA_FILE),
             sleep: get_u32(&ini, "sleep", d.sleep),
             mouse_smooth_move: get_bool(&ini, "mouse_smooth_move", d.mouse_smooth_move),
+            random_offset: get_bool(&ini, "random_offset", d.random_offset),
+            random_offset_max: get_u32(&ini, "random_offset_max", d.random_offset_max),
+            red_dot_offset: get_u32(&ini, "red_dot_offset", d.red_dot_offset),
             max_output: get_u16(&ini, "max_output", d.max_output).min(500),
             simulate_output_speed: get_bool(&ini, "simulate_output_speed", d.simulate_output_speed),
             rest_schedule: get_str(&ini, "rest_schedule", &d.rest_schedule),
@@ -417,7 +429,8 @@ mod tests {
              autofocusing = true\natdetect = true\nsendimagepossibility = 42\n\
              isvisionmodel = true\nmaximagecount = 7\nmodelname = qwen3.5:0.8b\n\
              server_url = builtin\napi_key = abcd\nremote_server_timeout = 300\n\
-             forceollamaapi=true\nsleep=300\n",
+             forceollamaapi=true\nsleep=300\nrandom_offset = false\n\
+             random_offset_max = 7\nred_dot_offset = 13\n",
         );
 
         let config = Config::load(&path);
@@ -440,6 +453,18 @@ mod tests {
         assert_eq!(config.remote_server_timeout, 300);
         assert_eq!(config.sleep, 300);
         assert!(config.force_ollama_api);
+        assert!(!config.random_offset);
+        assert_eq!(config.random_offset_max, 7);
+        assert_eq!(config.red_dot_offset, 13);
+    }
+
+    #[test]
+    fn random_offset_defaults() {
+        // 开关默认打开；普通点击 ±10、红点左上 20
+        let default = Config::default();
+        assert!(default.random_offset);
+        assert_eq!(default.random_offset_max, 10);
+        assert_eq!(default.red_dot_offset, 20);
     }
 
     #[test]
