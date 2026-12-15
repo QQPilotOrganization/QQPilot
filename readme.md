@@ -26,6 +26,9 @@
 - **隐私**：支持完全本地运行，数据不出设备  
 - **灵活**：可对接任意Open AI API本地大模型（如 Ollama / Llama.cpp）或远程 HTTP API  
 
+> 可以在[LiberNT](https://libernt.com/)上正常运行。
+> <img src="assets/LiberNT.png" width="500" /> 
+
 [安装](documentation/install.md)
 
 [各配置项用法](documentation/options.md)
