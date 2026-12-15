@@ -17,18 +17,22 @@ use winapi::um::winuser::{
 use config::{NULLSTR, Settings};
 use connect_test::{Failure, Outcome, Probe};
 
-const CLIENT_WIDTH: u32 = 1080;
-const CLIENT_HEIGHT: u32 = 850;
+/// 客户区尺寸（逻辑像素）。原来两列并排要 1080×850，改成选项卡后缩到 760×530。
+const CLIENT_WIDTH: u32 = 760;
+const CLIENT_HEIGHT: u32 = 530;
 
 const MARGIN_RIGHT: i32 = 20;
 const MARGIN_BOTTOM: i32 = 50;
 
-/// 两列的左边界与宽度（逻辑像素）。
-/// 左列放"基本 / 模型与接口 / 图片与消息 / 节奏与输出"，右列放"提示文本 / 运行计划 / 自动化 / 状态"。
-const COL1_X: i32 = 14;
-const COL1_W: i32 = 500;
-const COL2_X: i32 = 534;
-const COL2_W: i32 = 532;
+/// 选项卡容器在客户区里的位置与尺寸（逻辑像素）。
+/// 每组设置一页，窗口只要容纳得下最高的一页。
+const TAB_X: i32 = 12;
+const TAB_Y: i32 = 50;
+const TAB_W: i32 = 736;
+const TAB_H: i32 = 466;
+
+/// 选项卡页内控件的可用宽度（页窗口比容器窄 11，左边留 14，右边还剩一点）。
+const PAGE_W: i32 = 700;
 
 /// 「框选消息时长」的上下限，对应 `Scroll_ValueChanged`。
 const SCROLL_MIN: i32 = 1;
@@ -93,296 +97,287 @@ pub struct SettingsApp {
     #[nwg_control(text: "", size: (220, 22), position: (60, 10))]
     vname: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.save"), size: (145, 30), position: (921, 8))]
+    #[nwg_control(text: localization::text("option.save"), size: (145, 30), position: (601, 8))]
     #[nwg_events(OnButtonClick: [SettingsApp::save_config])]
     button_save: nwg::Button,
 
-    #[nwg_control(text: "", size: (1052, 1), position: (14, 42), background_color: Some([214, 219, 226]))]
+    #[nwg_control(text: "", size: (732, 1), position: (14, 42), background_color: Some([240,240,240]))]
     line_top: nwg::Label,
 
-    // ================= 左列 · 基本 =================
-    #[nwg_control(text: localization::text("option.group.basic"), size: (COL1_W, 20), position: (COL1_X, 50), font: Some(&data.font_heading))]
-    heading_basic: nwg::Label,
+    // ================= 选项卡 =================
+    // 六个页窗口都先建好，后面的控件再按 parent 归到各自的页里。
+    #[nwg_control(size: (TAB_W, TAB_H), position: (TAB_X, TAB_Y))]
+    tabs: nwg::TabsContainer,
 
-    #[nwg_control(text: "", size: (COL1_W, 1), position: (COL1_X, 72), background_color: Some([214, 219, 226]))]
-    line_basic: nwg::Label,
+    #[nwg_control(parent: tabs, text: localization::text("option.group.basic"))]
+    tab_basic: nwg::Tab,
 
-    #[nwg_control(text: localization::text("option.user.name"), size: (90, 22), position: (14, 80))]
+    #[nwg_control(parent: tabs, text: localization::text("option.group.model"))]
+    tab_model: nwg::Tab,
+
+    #[nwg_control(parent: tabs, text: localization::text("option.group.media"))]
+    tab_media: nwg::Tab,
+
+    #[nwg_control(parent: tabs, text: localization::text("option.group.rhythm"))]
+    tab_rhythm: nwg::Tab,
+
+    #[nwg_control(parent: tabs, text: localization::text("option.group.system"))]
+    tab_system: nwg::Tab,
+
+    #[nwg_control(parent: tabs, text: localization::text("option.group.auto"))]
+    tab_auto: nwg::Tab,
+
+    // ================= 基本 =================
+    #[nwg_control(parent: tab_basic, text: localization::text("option.user.name"), size: (90, 22), position: (14, 18))]
     label_user_name: nwg::Label,
 
-    #[nwg_control(size: (240, 26), position: (110, 78))]
+    #[nwg_control(parent: tab_basic, size: (240, 26), position: (110, 16))]
     #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     user_name: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.user.name.hint"), size: (390, 16), position: (110, 106), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_basic, text: localization::text("option.user.name.hint"), size: (390, 16), position: (110, 46), font: Some(&data.font_hint))]
     label_user_name_hint: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.window.width"), size: (80, 22), position: (14, 126))]
+    #[nwg_control(parent: tab_basic, text: localization::text("option.window.width"), size: (80, 22), position: (14, 78))]
     label_window_width: nwg::Label,
 
-    #[nwg_control(size: (80, 26), position: (110, 124), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_control(parent: tab_basic, size: (80, 26), position: (110, 76), flags: "VISIBLE|TAB_STOP|NUMBER")]
     win_width: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.window.height"), size: (80, 22), position: (200, 126))]
+    #[nwg_control(parent: tab_basic, text: localization::text("option.window.height"), size: (80, 22), position: (200, 78))]
     label_window_height: nwg::Label,
 
-    #[nwg_control(size: (90, 26), position: (286, 124), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_control(parent: tab_basic, size: (90, 26), position: (286, 76), flags: "VISIBLE|TAB_STOP|NUMBER")]
     win_height: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.hint.window.size"), size: (COL1_W, 16), position: (14, 152), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_basic, text: localization::text("option.hint.window.size"), size: (PAGE_W, 16), position: (14, 106), font: Some(&data.font_hint))]
     hint_window_size: nwg::Label,
 
-    // ================= 左列 · 模型与接口 =================
-    #[nwg_control(text: localization::text("option.group.model"), size: (COL1_W, 20), position: (COL1_X, 176), font: Some(&data.font_heading))]
-    heading_model: nwg::Label,
+    // 状态：Token 用量和重置按钮
+    #[nwg_control(parent: tab_basic, text: localization::text("option.group.status"), size: (PAGE_W, 20), position: (14, 144), font: Some(&data.font_heading))]
+    heading_status: nwg::Label,
 
-    #[nwg_control(text: "", size: (COL1_W, 1), position: (COL1_X, 198), background_color: Some([214, 219, 226]))]
-    line_model: nwg::Label,
+    #[nwg_control(parent: tab_basic, text: "", size: (PAGE_W, 1), position: (14, 166), background_color: Some([240  ,240,240]))]
+    line_status: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.model.name"), size: (90, 22), position: (14, 206))]
+    #[nwg_control(parent: tab_basic, text: localization::text("option.token.count"), size: (90, 22), position: (14, 176))]
+    label_token_count: nwg::Label,
+
+    #[nwg_control(parent: tab_basic, text: "0", size: (120, 22), position: (110, 176))]
+    token_count: nwg::Label,
+
+    #[nwg_control(parent: tab_basic, text: localization::text("option.reset.token"), size: (140, 26), position: (240, 172))]
+    #[nwg_events(OnButtonClick: [SettingsApp::reset_token_count])]
+    button_reset_token: nwg::Button,
+
+    // ================= 模型与接口 =================
+    #[nwg_control(parent: tab_model, text: localization::text("option.model.name"), size: (90, 22), position: (14, 18))]
     label_model_name: nwg::Label,
 
-    #[nwg_control(size: (390, 26), position: (110, 204))]
+    #[nwg_control(parent: tab_model, size: (390, 26), position: (110, 16))]
     #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     model_name: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.hint.model"), size: (390, 16), position: (110, 232), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_model, text: localization::text("option.hint.model"), size: (390, 16), position: (110, 46), font: Some(&data.font_hint))]
     hint_model: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.vision.model"), size: (130, 24), position: (14, 254), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_model, text: localization::text("option.vision.model"), size: (130, 24), position: (14, 74), flags: "VISIBLE|TAB_STOP")]
     is_vision_model: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.api.key"), size: (90, 22), position: (14, 284))]
+    #[nwg_control(parent: tab_model, text: localization::text("option.api.key"), size: (90, 22), position: (14, 104))]
     label_api_key: nwg::Label,
 
-    #[nwg_control(size: (240, 26), position: (110, 282), password: Some('·'))]
+    #[nwg_control(parent: tab_model, size: (240, 26), position: (110, 102), password: Some('·'))]
     // #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     api_key: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.run_connect_test"), size: (144, 26), position: (356, 282))]
+    #[nwg_control(parent: tab_model, text: localization::text("option.run_connect_test"), size: (144, 26), position: (356, 102))]
     #[nwg_events(OnButtonClick: [SettingsApp::connect_test])]
     button_run_test: nwg::Button,
 
-    #[nwg_control(text: localization::text("option.hint.api.key"), size: (90, 16), position: (110, 310), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_model, text: localization::text("option.hint.api.key"), size: (90, 16), position: (110, 132), font: Some(&data.font_hint))]
     hint_api_key: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.api.key.in.env"), size: (320, 22), position: (210, 310), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_model, text: localization::text("option.api.key.in.env"), size: (320, 22), position: (210, 130), flags: "VISIBLE|TAB_STOP")]
     #[nwg_events(OnButtonClick: [SettingsApp::api_key_input_readonly])]
     api_key_in_env: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.extra.json"), size: (160, 26), position: (14, 332))]
+    #[nwg_control(parent: tab_model, text: localization::text("option.extra.json"), size: (160, 26), position: (14, 160))]
     #[nwg_events(OnButtonClick: [SettingsApp::open_extra_json])]
     button_extra_json: nwg::Button,
 
-    #[nwg_control(text: localization::text("option.force.ollama"), size: (220, 24), position: (184, 333), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_model, text: localization::text("option.force.ollama"), size: (220, 24), position: (184, 161), flags: "VISIBLE|TAB_STOP")]
     force_ollama_api: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.server"), size: (90, 22), position: (14, 370))]
+    #[nwg_control(parent: tab_model, text: localization::text("option.server"), size: (90, 22), position: (14, 198))]
     label_server: nwg::Label,
 
-    #[nwg_control(size: (120, 90), position: (110, 364), flags: "VISIBLE|TAB_STOP",
+    #[nwg_control(parent: tab_model, size: (120, 90), position: (110, 192), flags: "VISIBLE|TAB_STOP",
                   collection: vec!["ollama".to_string(), localization::text("option.server.builtin").to_string(), localization::text("option.server.custom").to_string()])]
     #[nwg_events(OnComboxBoxSelection: [SettingsApp::on_server_changed])]
     server_name: nwg::ComboBox<String>,
 
-    #[nwg_control(size: (262, 26), position: (238, 368))]
+    #[nwg_control(parent: tab_model, size: (262, 26), position: (238, 196))]
     #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     server_url: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.hint.server"), size: (262, 16), position: (238, 396), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_model, text: localization::text("option.hint.server"), size: (262, 16), position: (238, 224), font: Some(&data.font_hint))]
     hint_server: nwg::Label,
 
-    // ================= 左列 · 图片与消息 =================
-    #[nwg_control(text: localization::text("option.group.media"), size: (COL1_W, 20), position: (COL1_X, 466), font: Some(&data.font_heading))]
-    heading_media: nwg::Label,
-
-    #[nwg_control(text: "", size: (COL1_W, 1), position: (COL1_X, 488), background_color: Some([214, 219, 226]))]
-    line_media: nwg::Label,
-
-    #[nwg_control(text: localization::text("option.max.image.count"), size: (100, 22), position: (14, 494))]
+    // ================= 图片与消息 =================
+    #[nwg_control(parent: tab_media, text: localization::text("option.max.image.count"), size: (100, 22), position: (14, 18))]
     label_max_image_count: nwg::Label,
 
-    #[nwg_control(size: (80, 26), position: (120, 492), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_control(parent: tab_media, size: (80, 26), position: (120, 16), flags: "VISIBLE|TAB_STOP|NUMBER")]
     #[nwg_events(OnTextInput: [SettingsApp::max_image_count_changed])]
     max_image_count: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.max.image.hint"), size: (300, 16), position: (208, 496), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_media, text: localization::text("option.max.image.hint"), size: (300, 16), position: (208, 20), font: Some(&data.font_hint))]
     label_max_image_hint: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.send.image.possibility"), size: (200, 22), position: (14, 524))]
+    #[nwg_control(parent: tab_media, text: localization::text("option.send.image.possibility"), size: (200, 22), position: (14, 54))]
     label_possibility: nwg::Label,
 
-    #[nwg_control(size: (282, 28), position: (218, 522), range: Some(0..100), pos: Some(0),
+    #[nwg_control(parent: tab_media, size: (282, 28), position: (218, 52), range: Some(0..100), pos: Some(0),
                   flags: "VISIBLE|TAB_STOP|HORIZONTAL")]
     #[nwg_events(OnHorizontalScroll: [SettingsApp::possibility_changed])]
     send_image_possibility: nwg::TrackBar,
 
-    #[nwg_control(text: localization::text("option.with.image"), size: (110, 24), position: (14, 556), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_media, text: localization::text("option.with.image"), size: (110, 24), position: (14, 88), flags: "VISIBLE|TAB_STOP")]
     with_image: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.at.detect"), size: (120, 24), position: (140, 556), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_media, text: localization::text("option.at.detect"), size: (120, 24), position: (140, 88), flags: "VISIBLE|TAB_STOP")]
     at_detect: nwg::CheckBox,
 
-    // ================= 左列 · 节奏与输出 =================
-    #[nwg_control(text: localization::text("option.group.rhythm"), size: (COL1_W, 20), position: (COL1_X, 612), font: Some(&data.font_heading))]
-    heading_rhythm: nwg::Label,
+    // 其他：空回答也上传图片 / 附带运行日志
+    #[nwg_control(parent: tab_media, text: localization::text("option.group.other"), size: (PAGE_W, 20), position: (14, 124), font: Some(&data.font_heading))]
+    heading_other: nwg::Label,
 
-    #[nwg_control(text: "", size: (COL1_W, 1), position: (COL1_X, 634), background_color: Some([214, 219, 226]))]
-    line_rhythm: nwg::Label,
+    #[nwg_control(parent: tab_media, text: "", size: (PAGE_W, 1), position: (14, 146), background_color: Some([214, 219, 226]))]
+    line_other: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.scroll"), size: (110, 22), position: (14, 640))]
+    #[nwg_control(parent: tab_media, text: localization::text("option.upload.image.when.answer.none"), size: (250, 24), position: (14, 156), flags: "VISIBLE|TAB_STOP")]
+    upload_image_when_answer_is_none: nwg::CheckBox,
+
+    #[nwg_control(parent: tab_media, text: localization::text("option.send.log"), size: (200, 24), position: (280, 156), flags: "VISIBLE|TAB_STOP")]
+    send_log: nwg::CheckBox,
+
+    // ================= 节奏与输出 =================
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.scroll"), size: (110, 22), position: (14, 18))]
     label_scroll: nwg::Label,
 
-    #[nwg_control(size: (70, 26), position: (128, 638), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_control(parent: tab_rhythm, size: (70, 26), position: (128, 16), flags: "VISIBLE|TAB_STOP|NUMBER")]
     #[nwg_events(OnTextInput: [SettingsApp::scroll_changed])]
     scroll: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.sleep"), size: (180, 22), position: (210, 640))]
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.sleep"), size: (180, 22), position: (210, 18))]
     label_sleep: nwg::Label,
 
-    #[nwg_control(text: "", size: (64, 26), position: (384, 638), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_control(parent: tab_rhythm, text: "", size: (64, 26), position: (384, 16), flags: "VISIBLE|TAB_STOP|NUMBER")]
     sleep: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.max_output"), size: (110, 22), position: (14, 670))]
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.max_output"), size: (110, 22), position: (14, 46))]
     label_max_output: nwg::Label,
 
-    #[nwg_control(text: "", size: (70, 26), position: (128, 668), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_control(parent: tab_rhythm, text: "", size: (70, 26), position: (128, 44), flags: "VISIBLE|TAB_STOP|NUMBER")]
     #[nwg_events(OnTextInput: [SettingsApp::max_output_changed])]
     max_output: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.simulate.output.speed"), size: (190, 24), position: (210, 669), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.simulate.output.speed"), size: (190, 24), position: (210, 45), flags: "VISIBLE|TAB_STOP")]
     simulate_output_speed: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.tab.times"), size: (100, 22), position: (14, 700))]
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.tab.times"), size: (100, 22), position: (14, 74))]
     label_tab_times: nwg::Label,
 
-    #[nwg_control(size: (111, 72), position: (128, 694), flags: "VISIBLE|TAB_STOP",
+    #[nwg_control(parent: tab_rhythm, size: (111, 72), position: (128, 68), flags: "VISIBLE|TAB_STOP",
                   collection: vec!["7".to_string(), "8".to_string()])]
     tab_times: nwg::ComboBox<String>,
 
-    // ================= 右列 · 提示文本 =================
-    #[nwg_control(text: localization::text("option.group.system"), size: (COL2_W, 20), position: (COL2_X, 50), font: Some(&data.font_heading))]
-    heading_system: nwg::Label,
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.tab.after.match.template.failed"), size: (300, 24), position: (250, 76), flags: "VISIBLE|TAB_STOP")]
+    tab_after_match_template_failed: nwg::CheckBox,
 
-    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 72), background_color: Some([214, 219, 226]))]
-    line_system: nwg::Label,
-
-    #[nwg_control(text: localization::text("option.hint.system.text"), size: (COL2_W, 16), position: (COL2_X, 78), font: Some(&data.font_hint))]
-    hint_system_text: nwg::Label,
-
-    #[nwg_control(size: (532, 360), position: (COL2_X, 98), flags: "VISIBLE|TAB_STOP|VSCROLL")]
-    system_text: nwg::TextBox,
-
-    // ================= 右列 · 运行计划 =================
-    #[nwg_control(text: localization::text("option.group.plan"), size: (COL2_W, 20), position: (COL2_X, 468), font: Some(&data.font_heading))]
+    // 运行计划：远程超时 + 休息时间表
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.group.plan"), size: (PAGE_W, 20), position: (14, 144), font: Some(&data.font_heading))]
     heading_plan: nwg::Label,
 
-    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 490), background_color: Some([214, 219, 226]))]
+    #[nwg_control(parent: tab_rhythm, text: "", size: (PAGE_W, 1), position: (14, 166), background_color: Some([214, 219, 226]))]
     line_plan: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.timeout"), size: (150, 22), position: (534, 496))]
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.timeout"), size: (150, 22), position: (14, 176))]
     label_timeout: nwg::Label,
 
-    #[nwg_control(size: (80, 26), position: (690, 494), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_control(parent: tab_rhythm, size: (80, 26), position: (174, 174), flags: "VISIBLE|TAB_STOP|NUMBER")]
     remote_server_timeout: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.hint.timeout"), size: (286, 16), position: (780, 499), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.hint.timeout"), size: (286, 16), position: (264, 179), font: Some(&data.font_hint))]
     hint_timeout: nwg::Label,
 
-    #[nwg_control(text: localization::text("option.rest.schedule"), size: (110, 22), position: (534, 526))]
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.rest.schedule"), size: (110, 22), position: (14, 210))]
     label_rest_schedule: nwg::Label,
 
-    #[nwg_control(size: (200, 26), position: (652, 524), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_rhythm, size: (200, 26), position: (130, 208), flags: "VISIBLE|TAB_STOP")]
     #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     rest_schedule: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.rest.schedule.hint"), size: (COL2_W, 16), position: (534, 552), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_rhythm, text: localization::text("option.rest.schedule.hint"), size: (PAGE_W, 16), position: (14, 238), font: Some(&data.font_hint))]
     label_rest_schedule2: nwg::Label,
 
-    // ================= 右列 · 自动化 =================
-    #[nwg_control(text: localization::text("option.group.auto"), size: (COL2_W, 20), position: (COL2_X, 576), font: Some(&data.font_heading))]
-    heading_auto: nwg::Label,
+    // ================= 提示文本 =================
+    #[nwg_control(parent: tab_system, text: localization::text("option.hint.system.text"), size: (PAGE_W, 16), position: (14, 14), font: Some(&data.font_hint))]
+    hint_system_text: nwg::Label,
 
-    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 598), background_color: Some([214, 219, 226]))]
-    line_auto: nwg::Label,
+    #[nwg_control(parent: tab_system, size: (PAGE_W, 360), position: (14, 34), flags: "VISIBLE|TAB_STOP|VSCROLL")]
+    system_text: nwg::TextBox,
 
-    #[nwg_control(text: localization::text("option.auto.focusing"), size: (180, 24), position: (534, 604), flags: "VISIBLE|TAB_STOP")]
+    // ================= 自动化 =================
+    #[nwg_control(parent: tab_auto, text: localization::text("option.auto.focusing"), size: (180, 24), position: (14, 18), flags: "VISIBLE|TAB_STOP")]
     auto_focusing: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.mouse.smooth"), size: (170, 24), position: (724, 604), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_auto, text: localization::text("option.mouse.smooth"), size: (170, 24), position: (204, 18), flags: "VISIBLE|TAB_STOP")]
     mouse_smooth_move: nwg::CheckBox,
 
     // 随机点击偏移：普通点击 ±N 像素；红点只往左上偏 N 像素
-    #[nwg_control(text: localization::text("option.random.offset"), size: (150, 24), position: (534, 632), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_auto, text: localization::text("option.random.offset"), size: (150, 24), position: (14, 48), flags: "VISIBLE|TAB_STOP")]
     random_offset: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.random.offset.max"), size: (90, 22), position: (690, 634))]
+    #[nwg_control(parent: tab_auto, text: localization::text("option.random.offset.max"), size: (90, 22), position: (170, 50))]
     label_random_offset_max: nwg::Label,
 
-    #[nwg_control(size: (48, 26), position: (782, 630), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_control(parent: tab_auto, size: (48, 26), position: (264, 46), flags: "VISIBLE|TAB_STOP|NUMBER")]
     #[nwg_events(OnTextInput: [SettingsApp::offset_changed])]
     random_offset_max: nwg::TextInput,
 
-    #[nwg_control(text: localization::text("option.red.dot.offset"), size: (90, 22), position: (838, 634))]
+    #[nwg_control(parent: tab_auto, text: localization::text("option.red.dot.offset"), size: (90, 22), position: (320, 50))]
     label_red_dot_offset: nwg::Label,
 
-    #[nwg_control(size: (48, 26), position: (930, 630), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    #[nwg_control(parent: tab_auto, size: (48, 26), position: (414, 46), flags: "VISIBLE|TAB_STOP|NUMBER")]
     #[nwg_events(OnTextInput: [SettingsApp::offset_changed])]
     red_dot_offset: nwg::TextInput,
 
     // 远程附件：模型把图片/音频/文件以链接给出时是否下载到本地
-    #[nwg_control(text: localization::text("option.remote.images"), size: (170, 24), position: (534, 664), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_auto, text: localization::text("option.remote.images"), size: (170, 24), position: (14, 86), flags: "VISIBLE|TAB_STOP")]
     remote_images: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.remote.audios"), size: (170, 24), position: (712, 664), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_auto, text: localization::text("option.remote.audios"), size: (170, 24), position: (192, 86), flags: "VISIBLE|TAB_STOP")]
     remote_audios: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.remote.files"), size: (170, 24), position: (890, 664), flags: "VISIBLE|TAB_STOP")]
+    #[nwg_control(parent: tab_auto, text: localization::text("option.remote.files"), size: (170, 24), position: (370, 86), flags: "VISIBLE|TAB_STOP")]
     remote_files: nwg::CheckBox,
 
-    #[nwg_control(text: localization::text("option.hint.remote"), size: (COL2_W, 12), position: (COL2_X, 692), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_auto, text: localization::text("option.hint.remote"), size: (PAGE_W, 12), position: (14, 112), font: Some(&data.font_hint))]
     hint_remote: nwg::Label,
-
-    // ================= 右列 · 状态 =================
-    #[nwg_control(text: localization::text("option.group.status"), size: (COL2_W, 20), position: (COL2_X, 712), font: Some(&data.font_heading))]
-    heading_status: nwg::Label,
-
-    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 734), background_color: Some([214, 219, 226]))]
-    line_status: nwg::Label,
-
-    #[nwg_control(text: localization::text("option.token.count"), size: (90, 22), position: (534, 740))]
-    label_token_count: nwg::Label,
-
-    #[nwg_control(text: "0", size: (120, 22), position: (630, 740))]
-    token_count: nwg::Label,
-
-    #[nwg_control(text: localization::text("option.reset.token"), size: (140, 26), position: (760, 738))]
-    #[nwg_events(OnButtonClick: [SettingsApp::reset_token_count])]
-    button_reset_token: nwg::Button,
-
-    #[nwg_control(text: localization::text("option.tab.after.match.template.failed"), size: (300, 24), position: (250, 750), flags: "VISIBLE|TAB_STOP")]
-    tab_after_match_template_failed: nwg::CheckBox,
-
-    // ================= 右列 · 其他 =================
-    #[nwg_control(text: localization::text("option.group.other"), size: (COL2_W, 20), position: (COL2_X, 784), font: Some(&data.font_heading))]
-    heading_other: nwg::Label,
-
-    #[nwg_control(text: "", size: (COL2_W, 1), position: (COL2_X, 806), background_color: Some([214, 219, 226]))]
-    line_other: nwg::Label,
-
-    #[nwg_control(text: localization::text("option.upload.image.when.answer.none"), size: (250, 24), position: (534, 814), flags: "VISIBLE|TAB_STOP")]
-    upload_image_when_answer_is_none: nwg::CheckBox,
-
-    #[nwg_control(text: localization::text("option.send.log"), size: (200, 24), position: (790, 814), flags: "VISIBLE|TAB_STOP")]
-    send_log: nwg::CheckBox,
 }
 
 impl SettingsApp {
-    /// 对应 `Form1_Load`：把窗口摆到右下角、客户区定为 1075x489，然后载入配置。
+    /// 对应 `Form1_Load`：把窗口摆到右下角，然后载入配置。
     fn on_init(&self) {
         // nwg 的 set_size 收的是"客户区"尺寸，内部会按 DPI 换算再加上边框，
         // 正好对应 C# 的 ClientSize。
         self.window.set_size(CLIENT_WIDTH, CLIENT_HEIGHT);
+
+        // 六个页窗口是先一起建好再建控件的，这里明确选中第一页：
+        // nwg 的页窗口默认只显示第一页，但选项卡自己没有"默认选中"的逻辑。
+        self.tabs.set_selected_tab(0);
 
         // C# 是 `Left = Screen.Width - Width - 20`（Width 为窗口外框宽），
         // 这里同理：全部按逻辑像素算。
