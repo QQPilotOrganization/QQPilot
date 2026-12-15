@@ -6,7 +6,7 @@
 use std::thread;
 use std::time::Duration;
 
-use windows_sys::Win32::Security::Authentication::Identity::RtlGenRandom;
+use rand::Rng;
 
 use crate::clipboard;
 use crate::config;
@@ -24,7 +24,10 @@ pub const SEP: &str = "[[NEXT]]";
 /// `y - min_y <= y' <= y + max_y`；贴到屏幕边缘时按 0 截断。
 pub fn random_offset(x: u32, y: u32, min_x_min_y_max_x_max_y: (u8, u8, u8, u8)) -> (u32, u32) {
     let (min_x, min_y, max_x, max_y) = min_x_min_y_max_x_max_y;
-    let (entropy_x, entropy_y) = random_u32_pair();
+    let mut rng=rand::rng();
+    let entropy_x: u32 =rng.random();
+    let entropy_y: u32 =rng.random();
+    // let (entropy_x, entropy_y) = (n2,n3);
     (
         offset_axis(x, min_x, max_x, entropy_x),
         offset_axis(y, min_y, max_y, entropy_y),
@@ -66,17 +69,19 @@ fn offset_max(value: u32) -> u8 {
 ///
 /// 取不到随机数时返回 `(0, 0)`（等于"不偏移"）：这只是抗检测用的抖动，
 /// 不值得为了它让程序崩溃。
-fn random_u32_pair() -> (u32, u32) {
-    let mut buffer = [0u8; 8];
-    // SAFETY: 只写入我们自己持有的 8 字节缓冲区，长度与缓冲区大小一致。
-    let ok = unsafe { RtlGenRandom(buffer.as_mut_ptr().cast(), buffer.len() as u32) };
-    if !ok {
-        return (0, 0);
-    }
-    let x = u32::from_ne_bytes(buffer[..4].try_into().expect("4 字节"));
-    let y = u32::from_ne_bytes(buffer[4..].try_into().expect("4 字节"));
-    (x, y)
-}
+// fn random_u32_pair() -> (u32, u32) {
+//     let mut rng=rand::rng();
+//     let n2: u32 =rng.random_range(1..=6);
+//     let mut buffer = [0u8; 8];
+//     // SAFETY: 只写入我们自己持有的 8 字节缓冲区，长度与缓冲区大小一致。
+//     let ok = unsafe { RtlGenRandom(buffer.as_mut_ptr().cast(), buffer.len() as u32) };
+//     if !ok {
+//         return (0, 0);
+//     }
+//     let x = u32::from_ne_bytes(buffer[..4].try_into().expect("4 字节"));
+//     let y = u32::from_ne_bytes(buffer[4..].try_into().expect("4 字节"));
+//     (x, y)
+// }
 // static config:std::sync::OnceLock<config::Config> T;
 /// 对应 `GUIOperation.Init()`：设置 DPI 感知并按需加载 DLL。
 pub fn init() -> bool {
@@ -364,7 +369,7 @@ mod tests {
         SEP, default_random_offset, offset_axis, random_offset, red_dot_offset,
         split_into_char_chunks, split_into_messages,
     };
-    use crate::native;
+    use crate::{config, native};
 
     #[test]
     fn move_test() {
@@ -447,5 +452,18 @@ mod tests {
         assert!(messages.iter().all(|m| !m.contains(SEP)));
         // 每条消息都不超过上限
         assert!(messages.iter().all(|m| m.chars().count() <= 2));
+    }
+    #[test]
+    fn random_move()
+    {
+        for _ in 0..10 {
+                    let (x, y) = if config::get().random_offset {
+            default_random_offset(500 as u32, 500 as u32)
+        } else {
+            (500 as u32, 500 as u32)
+        };
+        println!("{x},{y}")
+        }
+
     }
 }

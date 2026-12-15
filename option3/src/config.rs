@@ -96,7 +96,7 @@ impl Default for Settings {
             tab_times: 8,
             sleep: 0,
             mouse_smooth_move: false,
-            random_offset: true,
+            random_offset: false,
             random_offset_max: 10,
             red_dot_offset: 20,
             max_output: 500,
