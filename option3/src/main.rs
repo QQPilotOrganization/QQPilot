@@ -156,7 +156,7 @@ pub struct SettingsApp {
     label_api_key: nwg::Label,
 
     #[nwg_control(size: (240, 26), position: (110, 282), password: Some('·'))]
-    #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
+    // #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     api_key: nwg::TextInput,
 
     #[nwg_control(text: localization::text("option.run_connect_test"), size: (144, 26), position: (356, 282))]
@@ -599,7 +599,6 @@ impl SettingsApp {
         for input in [
             &self.user_name,
             &self.model_name,
-            &self.api_key,
             &self.server_url,
             &self.rest_schedule,
         ] {
