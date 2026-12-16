@@ -443,7 +443,7 @@ mod tests {
         let system = dir.join("system.txt");
 
         let defaults = Settings::default();
-        assert!(defaults.random_offset);
+        assert!(!defaults.random_offset);
         assert_eq!(defaults.random_offset_max, 10);
         assert_eq!(defaults.red_dot_offset, 20);
 
