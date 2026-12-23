@@ -132,7 +132,7 @@ pub struct SettingsApp {
     label_user_name: nwg::Label,
 
     #[nwg_control(parent: tab_basic, size: (240, 26), position: (110, 16))]
-    #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
+    // #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     user_name: nwg::TextInput,
 
     #[nwg_control(parent: tab_basic, text: localization::text("option.user.name.hint"), size: (390, 16), position: (110, 46), font: Some(&data.font_hint))]
@@ -175,7 +175,7 @@ pub struct SettingsApp {
     label_model_name: nwg::Label,
 
     #[nwg_control(parent: tab_model, size: (390, 26), position: (110, 16))]
-    #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
+    // #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     model_name: nwg::TextInput,
 
     #[nwg_control(parent: tab_model, text: localization::text("option.hint.model"), size: (390, 16), position: (110, 46), font: Some(&data.font_hint))]
@@ -218,7 +218,7 @@ pub struct SettingsApp {
     server_name: nwg::ComboBox<String>,
 
     #[nwg_control(parent: tab_model, size: (262, 26), position: (238, 196))]
-    #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
+    // #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     server_url: nwg::TextInput,
 
     #[nwg_control(parent: tab_model, text: localization::text("option.hint.server"), size: (262, 16), position: (238, 224), font: Some(&data.font_hint))]
@@ -316,7 +316,7 @@ pub struct SettingsApp {
     label_rest_schedule: nwg::Label,
 
     #[nwg_control(parent: tab_rhythm, size: (200, 26), position: (130, 208), flags: "VISIBLE|TAB_STOP")]
-    #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
+    // #[nwg_events(OnTextInput: [SettingsApp::guard_empty_text])]
     rest_schedule: nwg::TextInput,
 
     #[nwg_control(parent: tab_rhythm, text: localization::text("option.rest.schedule.hint"), size: (PAGE_W, 16), position: (14, 238), font: Some(&data.font_hint))]
@@ -590,18 +590,20 @@ impl SettingsApp {
     /// 对应 `IsNULL`：这几个输入框不允许为空，空的话填上占位符 `_`。
     ///
     /// C# 是逐次按键触发的，这里保持同样时机。
-    fn guard_empty_text(&self) {
-        for input in [
-            &self.user_name,
-            &self.model_name,
-            &self.server_url,
-            &self.rest_schedule,
-        ] {
-            if input.text().trim().is_empty() {
-                input.set_text(NULLSTR);
-            }
-        }
-    }
+    /// C# 的ini解析器不允许空值，所以需要IsNULL拒绝空值
+    /// rust的解析器支持空值，所以跳过。
+    // fn guard_empty_text(&self) {
+    //     for input in [
+    //         &self.user_name,
+    //         &self.model_name,
+    //         &self.server_url,
+    //         &self.rest_schedule,
+    //     ] {
+    //         if input.text().trim().is_empty() {
+    //             input.set_text(NULLSTR);
+    //         }
+    //     }
+    // }
 
     /// 对应 `MaxImageCount_ValueChanged`：把值夹到 0..4。
     fn max_image_count_changed(&self) {
