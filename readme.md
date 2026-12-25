@@ -4,7 +4,7 @@
 <img alt="示例截图" src="./assets/qqpilot.png" width="200" >
 </div>
 
-[Android](https://github.com/QQPilotOrganization/QQPilotPocketEdition)
+[Linux](https://github.com/QQPilotOrganization/QQPilotLinux-Next)
 
 
 
