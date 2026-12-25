@@ -184,6 +184,9 @@ pub struct SettingsApp {
     #[nwg_control(parent: tab_model, text: localization::text("option.vision.model"), size: (130, 24), position: (14, 74), flags: "VISIBLE|TAB_STOP")]
     is_vision_model: nwg::CheckBox,
 
+    #[nwg_control(parent: tab_model, text: localization::text("option.hallucination.guard"), size: (400, 24), position: (170, 74), flags: "VISIBLE|TAB_STOP")]
+    hallucination_guard: nwg::CheckBox,
+
     #[nwg_control(parent: tab_model, text: localization::text("option.api.key"), size: (90, 22), position: (14, 104))]
     label_api_key: nwg::Label,
 
@@ -451,6 +454,9 @@ impl SettingsApp {
         self.model_name.set_text(&settings.model_name);
         self.is_vision_model
             .set_check_state(check_state(settings.is_vision_model));
+        self.hallucination_guard.set_check_state(check_state(
+            settings.deserialized_structured_output_caused_by_illusions,
+        ));
         self.api_key.set_text(&settings.api_key);
         self.scroll.set_text(&settings.scroll.to_string());
         self.with_image
@@ -581,6 +587,9 @@ impl SettingsApp {
             upload_image_when_answer_is_none: self.upload_image_when_answer_is_none.check_state()
                 == nwg::CheckBoxState::Checked,
             send_log: self.send_log.check_state() == nwg::CheckBoxState::Checked,
+            deserialized_structured_output_caused_by_illusions: self.hallucination_guard
+                .check_state()
+                == nwg::CheckBoxState::Checked,
         };
 
         if let Err(e) = settings.save(&self.system_text.text()) {

@@ -168,6 +168,7 @@
     "option.remote.files": "下载远程文件",
     "option.upload.image.when.answer.none": "回答为空时仍上传图片",
     "option.send.log": "把运行日志附带发送",
+    "option.hallucination.guard": "解析LLM幻觉导致的结构化输出",
     "option.hint.remote": "模型把图片/音频/文件以链接给出时，是否上传",
     "option.testconnect.builtin": "内置模型不联网，不需要测试连接。",
     "option.group.basic": "基本",

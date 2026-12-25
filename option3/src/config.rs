@@ -70,6 +70,8 @@ pub struct Settings {
     pub upload_image_when_answer_is_none: bool,
     /// 把运行日志附在消息后面一起发送（调试用）。
     pub send_log: bool,
+    /// 解析 LLM 幻觉导致的结构化输出（只取 `[content]` 段）。
+    pub deserialized_structured_output_caused_by_illusions: bool,
 }
 
 impl Default for Settings {
@@ -111,6 +113,7 @@ impl Default for Settings {
 
             upload_image_when_answer_is_none: true,
             send_log: false,
+            deserialized_structured_output_caused_by_illusions: true,
         }
     }
 }
@@ -192,6 +195,10 @@ impl Settings {
                 d.upload_image_when_answer_is_none,
             ),
             send_log: get_bool("send_log", d.send_log),
+            deserialized_structured_output_caused_by_illusions: get_bool(
+                "deserialized_structured_output_caused_by_illusions",
+                d.deserialized_structured_output_caused_by_illusions,
+            ),
         }
     }
 
@@ -220,7 +227,7 @@ impl Settings {
             ));
         }
 
-        let values: [(&str, String); 33] = [
+        let values: [(&str, String); 34] = [
             ("version", self.version.clone()),
             ("name", self.name.clone()),
             ("width", self.width.to_string()),
@@ -269,6 +276,10 @@ impl Settings {
                 bool_text(self.upload_image_when_answer_is_none),
             ),
             ("send_log", bool_text(self.send_log)),
+            (
+                "deserialized_structured_output_caused_by_illusions",
+                bool_text(self.deserialized_structured_output_caused_by_illusions),
+            ),
         ];
         for (key, value) in values {
             ini.set(SECTION, key, Some(value));
@@ -433,6 +444,29 @@ mod tests {
         let reloaded = Settings::load_from(&config);
         assert!(!reloaded.upload_image_when_answer_is_none);
         assert!(reloaded.send_log);
+    }
+
+    #[test]
+    fn hallucination_guard_round_trip() {
+        let dir = temp_dir("option3-config-hallucination-guard");
+        let config = dir.join("config.ini");
+        let system = dir.join("system.txt");
+
+        let mut settings = Settings::default();
+        assert!(settings.deserialized_structured_output_caused_by_illusions);
+        settings.deserialized_structured_output_caused_by_illusions = false;
+        settings.save_to(&config, "系统提示", &system).unwrap();
+
+        let written = fs::read_to_string(&config).unwrap();
+        assert!(
+            written.contains(
+                "deserialized_structured_output_caused_by_illusions = false"
+            ),
+            "deserialized_structured_output_caused_by_illusions 没写进去:\n{written}"
+        );
+
+        let reloaded = Settings::load_from(&config);
+        assert!(!reloaded.deserialized_structured_output_caused_by_illusions);
     }
 
     /// 随机点击偏移的三项设置：默认值、写盘、再读回都要对得上。

@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 
 use crate::chat_content::ChatContent;
 use crate::config;
+use crate::hallucination_guard;
 use crate::localization;
 use crate::log::{self};
 use crate::tiny_lang_jaccard::TinyLangJaccard;
@@ -39,6 +40,7 @@ pub struct Answer {
     pub(crate) tiny_lang_jaccard: Option<TinyLangJaccard>,
     /// 对应 `Answer.TotalTokens`，累加历次请求的 token 用量。
     pub total_tokens: i64,
+    pub deserialized_structured_output_caused_by_illusions: bool,
 }
 /// 一行摘要，方便日志里直接 `{answer}` 看到当前接的是哪个后端、什么参数。
 impl std::fmt::Display for Answer {
@@ -58,7 +60,6 @@ impl std::fmt::Display for Answer {
     }
 }
 impl Answer {
-    /// 对应 `Answer()` 构造函数。
     pub fn new() -> Self {
         let settings = config::get();
 
@@ -101,6 +102,8 @@ impl Answer {
             system_prompt: settings.system_prompt.clone(),
             tiny_lang_jaccard: None,
             total_tokens: 0,
+            deserialized_structured_output_caused_by_illusions: settings
+                .deserialized_structured_output_caused_by_illusions,
         }
     }
 
@@ -222,7 +225,11 @@ impl Answer {
                 files,
             ));
         };
-
+        let deserialized_answer = if self.deserialized_structured_output_caused_by_illusions {
+            hallucination_guard::extract_content(answer)
+        } else {
+            String::from(answer)
+        };
         let elapsed = start_time.elapsed().as_secs_f64();
         let translate = localization::load();
         log::print(format!(
@@ -232,7 +239,7 @@ impl Answer {
         // log::print(answer.trim());
 
         Some(UploadContent::new(
-            Some(answer.trim().to_string()),
+            Some(deserialized_answer.trim().to_string()),
             images,
             audios,
             files,

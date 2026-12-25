@@ -10,6 +10,7 @@ mod clipboard;
 mod config;
 mod conversation;
 mod gui_operation;
+mod hallucination_guard;
 mod log;
 mod native;
 mod positions;

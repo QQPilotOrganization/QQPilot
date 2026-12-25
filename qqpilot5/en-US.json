@@ -167,6 +167,7 @@
   "option.remote.files": "Download remote files",
   "option.upload.image.when.answer.none": "Upload an image even when the answer is empty",
   "option.send.log": "Also send the run log",
+  "option.hallucination.guard": "Parse structured output hallucinated by the LLM",
   "option.hint.remote": "Whether to download image/audio/file links returned by the model before uploading them",
   "option.testconnect.builtin": "The built-in model does not require an internet connection, and no testing for connectivity is necessary.",
   "option.group.basic": "Basic",

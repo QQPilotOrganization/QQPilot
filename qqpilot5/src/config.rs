@@ -95,18 +95,32 @@ pub struct Config {
     pub random_offset_max: u32,
     /// 红点点击往左上角偏移的幅度：最多这么多像素。
     pub red_dot_offset: u32,
+    /// 最大输出，输出到此换行开始下一轮输出
     pub max_output: u16,
+    /// 模拟输出速度，逐字复制粘贴
     pub simulate_output_speed: bool,
+    /// 休息时间表，结构(1,2,3,4,5)以下小时不工作
     pub rest_schedule: String,
+    /// 模板匹配失败后使用1.4的tab选取
     pub tab_after_match_template_failed: bool,
+    /// 环境变量的api-key
     pub api_key_in_env: bool,
 
+    /// 允许远程图片
     pub remote_images: bool,
+    /// 允许远程音频
     pub remote_audios: bool,
+    /// 允许远程文件
     pub remote_files: bool,
 
+    /// 答案为空必定上传图片，要求打开包含图片
     pub upload_image_when_answer_is_none: bool,
+
+    /// 发送上一次回复至今的日志
     pub send_log: bool,
+
+    /// 解析LLM幻觉导致的结构化输出
+    pub deserialized_structured_output_caused_by_illusions: bool,
 }
 
 impl Default for Config {
@@ -150,6 +164,7 @@ impl Default for Config {
             remote_files: false,
             upload_image_when_answer_is_none: true,
             send_log: false,
+            deserialized_structured_output_caused_by_illusions: true,
         }
     }
 }
@@ -235,6 +250,11 @@ impl Config {
                 d.upload_image_when_answer_is_none,
             ),
             send_log: get_bool(&ini, "send_log", d.send_log),
+            deserialized_structured_output_caused_by_illusions: get_bool(
+                &ini,
+                "deserialized_structured_output_caused_by_illusions",
+                d.deserialized_structured_output_caused_by_illusions,
+            ),
         }
     }
 }
@@ -465,6 +485,17 @@ mod tests {
         assert!(default.random_offset);
         assert_eq!(default.random_offset_max, 10);
         assert_eq!(default.red_dot_offset, 20);
+    }
+
+    #[test]
+    fn hallucination_guard_defaults_on_and_can_be_disabled() {
+        assert!(Config::default().deserialized_structured_output_caused_by_illusions);
+
+        let path = write_temp(
+            "qqpilot5-config-hallucination-guard.ini",
+            "[general]\ndeserialized_structured_output_caused_by_illusions = false\n",
+        );
+        assert!(!Config::load(&path).deserialized_structured_output_caused_by_illusions);
     }
 
     #[test]
