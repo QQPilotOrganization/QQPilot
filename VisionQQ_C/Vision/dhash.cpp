@@ -22,7 +22,7 @@ unsigned char toGray(const unsigned char* rgb)
         (rgb[0] * 19595 + rgb[1] * 38470 + rgb[2] * 7471 + 32768) >> 16);
 }
 
-/// 对已加载的 RGB 图里 (x,y,w,h) 这一块算 dHash（移植 colorSelector.py 的 dhash）。
+/// 对已加载的 RGB 图里 (x,y,w,h) 这一块算 dHash。
 bool dhashCrop(
     const unsigned char* image,
     int imageWidth,

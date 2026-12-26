@@ -1,8 +1,8 @@
 #pragma once
 
-// colorSelector.py 的 C 接口：从聊天列表截图里切出文字块并算 dHash，
+// 从聊天列表截图里切出文字块并算 dHash，
 // 以及给窗口截图的任意区域（例如聊天名称）算 dHash。
-
+// 缺陷不在这里，是Websocket API目前不可用的原因是逻辑缺陷
 #if defined(_WIN32)
 #define DHASH_API __declspec(dllexport)
 #else
