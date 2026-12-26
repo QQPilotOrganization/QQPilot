@@ -36,6 +36,9 @@
     <ClInclude Include="darkModeCompact.h">
       <Filter>头文件</Filter>
     </ClInclude>
+    <ClInclude Include="dhash.h">
+      <Filter>头文件</Filter>
+    </ClInclude>
     <ClInclude Include="color.h">
       <Filter>头文件</Filter>
     </ClInclude>
@@ -51,6 +54,9 @@
       <Filter>源文件</Filter>
     </ClCompile>
     <ClCompile Include="darkModeCompact.cpp">
+      <Filter>源文件</Filter>
+    </ClCompile>
+    <ClCompile Include="dhash.cpp">
       <Filter>源文件</Filter>
     </ClCompile>
     <ClCompile Include="pixel.cpp">

@@ -403,3 +403,5 @@ blackTest/swapped.png
 VisionQQ_C/RapidOCR-Json-Dll/opencv-static/*
 VisionQQ_C/RapidOCR-Json-Dll/onnxruntime-static/*
 *.bundle
+blackTest/*.png
+

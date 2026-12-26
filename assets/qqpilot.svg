@@ -27,10 +27,10 @@
      inkscape:deskcolor="#d1d1d1"
      inkscape:document-units="mm"
      inkscape:zoom="1.0683582"
-     inkscape:cx="587.34982"
-     inkscape:cy="348.66583"
+     inkscape:cx="586.88182"
+     inkscape:cy="348.19782"
      inkscape:window-width="2560"
-     inkscape:window-height="1334"
+     inkscape:window-height="1343"
      inkscape:window-x="-11"
      inkscape:window-y="-11"
      inkscape:window-maximized="1"
@@ -388,12 +388,6 @@
        d="M 85.147776,-11.805811 93.04263,13.940664 68.840367,12.578566 48.512379,32.906554 45.33041,36.088523 53.056446,43.814559 56.238415,40.63259 73.931449,22.939556 H 104.77331 L 98.239456,-1.4429944 117.1471,-1.4437253 c 0.23539,2.39618054 2.24528,4.2559019 4.70536,4.2559019 l 43.07863,0 c 2.61941,0 4.72837,-2.10896003 4.72837,-4.7283738 v -8.0550442 c 0,-2.6194136 -2.10896,-4.7283736 -4.72837,-4.7283736 h -43.07863 c -2.45999,0 -4.46985,1.859842 -4.70536,4.255902 z"
        transform="rotate(45)"
        sodipodi:nodetypes="cccccccccccsssssscc" />
-    <path
-       id="rect165-2"
-       style="fill:#d1d1d1;fill-opacity:1;fill-rule:evenodd;stroke-width:1.852;stroke-linecap:square;stroke-dashoffset:4.83;paint-order:stroke markers fill;filter:url(#filter169-4)"
-       d="m 44.968367,36.289083 3.181969,3.181969 12.533479,12.53348 3.181969,3.181969 4.825572,4.825572 15.715448,15.715448 0.979292,-1.034834 2.193542,-2.193542 20.541022,-20.54102 -7.93885,-7.512779 -15.802777,15.80278 -7.989636,-7.989636 12.301001,-12.301001 -7.938844,-7.51278 -12.087604,12.087604 -8.162474,-8.162474 16.278176,-16.278176 -7.93921,-7.513145 -16.065143,16.065143 -0.08075,-0.08075 z"
-       transform="rotate(45,96.791105,70.947239)"
-       sodipodi:nodetypes="ccccccccccccccccccccc" />
     <text
        xml:space="preserve"
        transform="scale(0.26458333)"

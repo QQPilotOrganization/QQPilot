@@ -204,6 +204,7 @@
     <ClInclude Include="..\common\stb_image_resize2.h" />
     <ClInclude Include="color.h" />
     <ClInclude Include="darkModeCompact.h" />
+    <ClInclude Include="dhash.h" />
     <ClInclude Include="dllmain.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="pixel.h" />
@@ -213,6 +214,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="darkModeCompact.cpp" />
+    <ClCompile Include="dhash.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="pixel.cpp" />
     <ClCompile Include="pch.cpp">
