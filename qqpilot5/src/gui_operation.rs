@@ -24,9 +24,9 @@ pub const SEP: &str = "[[NEXT]]";
 /// `y - min_y <= y' <= y + max_y`；贴到屏幕边缘时按 0 截断。
 pub fn random_offset(x: u32, y: u32, min_x_min_y_max_x_max_y: (u8, u8, u8, u8)) -> (u32, u32) {
     let (min_x, min_y, max_x, max_y) = min_x_min_y_max_x_max_y;
-    let mut rng=rand::rng();
-    let entropy_x: u32 =rng.random();
-    let entropy_y: u32 =rng.random();
+    let mut rng = rand::rng();
+    let entropy_x: u32 = rng.random();
+    let entropy_y: u32 = rng.random();
     // let (entropy_x, entropy_y) = (n2,n3);
     (
         offset_axis(x, min_x, max_x, entropy_x),
@@ -346,14 +346,39 @@ fn split_into_char_chunks(s: &str, chunk_size: usize) -> Vec<String> {
     }
     chunks
 }
+/// 模拟输出时单个字符的输入方式。
+#[derive(Debug, PartialEq, Eq)]
+enum SimulatedInput {
+    /// 通过剪贴板逐个粘贴。
+    Paste(char),
+    /// 用真实空格键输入：剪贴板里只放一个空格时 QQ 会忽略这次粘贴。
+    Space,
+}
+
+/// 把一行文本拆成逐字输入的动作，保留开头、结尾和连续的空格。
+fn simulated_inputs(text: &str) -> Vec<SimulatedInput> {
+    text.chars()
+        .map(|c| {
+            if c == ' ' {
+                SimulatedInput::Space
+            } else {
+                SimulatedInput::Paste(c)
+            }
+        })
+        .collect()
+}
+
 /// 对应 `GUIOperation.PasteTextToSection`。
 fn paste_text_to_section(text: &str, section: RectI) {
     if config::get().simulate_output_speed {
-        for c in text.chars() {
-            clipboard::set_text(&c.to_string());
-            thread::sleep(Duration::from_millis(200));
-            hot_key("ctrl", "v");
-            thread::sleep(Duration::from_millis(300));
+        for input in simulated_inputs(text) {
+            match input {
+                SimulatedInput::Paste(c) => send_char(c),
+                SimulatedInput::Space => {
+                    press_key("space");
+                    thread::sleep(Duration::from_millis(300));
+                }
+            }
         }
     } else {
         clipboard::set_text(text);
@@ -363,11 +388,18 @@ fn paste_text_to_section(text: &str, section: RectI) {
         thread::sleep(Duration::from_millis(800));
     }
 }
+
+fn send_char(c: char) {
+    clipboard::set_text(&c.to_string());
+    thread::sleep(Duration::from_millis(200));
+    hot_key("ctrl", "v");
+    thread::sleep(Duration::from_millis(300));
+}
 #[cfg(test)]
 mod tests {
     use super::{
-        SEP, default_random_offset, offset_axis, random_offset, red_dot_offset,
-        split_into_char_chunks, split_into_messages,
+        SEP, SimulatedInput, default_random_offset, offset_axis, random_offset, red_dot_offset,
+        simulated_inputs, split_into_char_chunks, split_into_messages,
     };
     use crate::{config, native};
 
@@ -453,17 +485,35 @@ mod tests {
         // 每条消息都不超过上限
         assert!(messages.iter().all(|m| m.chars().count() <= 2));
     }
-    #[test]
-    fn random_move()
-    {
-        for _ in 0..10 {
-                    let (x, y) = if config::get().random_offset {
-            default_random_offset(500 as u32, 500 as u32)
-        } else {
-            (500 as u32, 500 as u32)
-        };
-        println!("{x},{y}")
-        }
 
+    #[test]
+    fn simulated_inputs_preserve_every_space() {
+        use SimulatedInput::{Paste, Space};
+
+        assert_eq!(simulated_inputs("a b"), [Paste('a'), Space, Paste('b')]);
+        // 开头、结尾和连续的多个空格都不能丢，也不能合并
+        assert_eq!(
+            simulated_inputs("  a  b "),
+            [Space, Space, Paste('a'), Space, Space, Paste('b'), Space,]
+        );
+        assert_eq!(simulated_inputs(""), []);
+        assert_eq!(simulated_inputs(" "), [Space]);
+        // 中文、标点、制表符等非空格字符保持原来的粘贴方式
+        assert_eq!(
+            simulated_inputs("你好\t！"),
+            [Paste('你'), Paste('好'), Paste('\t'), Paste('！')]
+        );
+    }
+
+    #[test]
+    fn random_move() {
+        for _ in 0..10 {
+            let (x, y) = if config::get().random_offset {
+                default_random_offset(500 as u32, 500 as u32)
+            } else {
+                (500 as u32, 500 as u32)
+            };
+            println!("{x},{y}")
+        }
     }
 }

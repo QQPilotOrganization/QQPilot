@@ -396,17 +396,17 @@ fn main() {
 
         spinner::stop();
 
-        let mut result = result.trim().to_string();
+        let mut answer_string = result.trim().to_string();
         // 先判断"模型有没有给出文字"，再拼日志：否则 send_log 一开 result 就永远非空，
         // "回答为空时上传图片"（upload_image_when_answer_is_none）再也不会触发。
-        let answer_is_empty = result.is_empty();
+        let answer_is_empty = answer_string.is_empty();
         if settings.send_log {
             let logs = log::pop();
             if !logs.is_empty() {
-                if !result.is_empty() {
-                    result.push_str("\n\n");
+                if !answer_string.is_empty() {
+                    answer_string.push_str("\n\n");
                 }
-                result.push_str(&logs.join("\n"));
+                answer_string.push_str(&logs.join("\n"));
             }
         }
 
@@ -463,7 +463,7 @@ fn main() {
         spinner::stop();
         sleep::ms(100);
         gui_operation::click_center(comment_section);
-        gui_operation::send_text(&result, comment_section, settings.max_output);
+        gui_operation::send_text(&answer_string, comment_section, settings.max_output);
 
         upload_attachments(
             settings.scale,
