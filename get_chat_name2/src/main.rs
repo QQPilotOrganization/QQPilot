@@ -65,12 +65,23 @@ const CHAT_NAME_BBOX_RELATIVE_SIZE: (f64, f64, f64, f64) =
     to_relative_rect(CHAT_NAME_BBOX_POSSIBLE_SIZE, DEFAULT_SIZE);
 
 fn main() {
-    for arg in std::env::args() {
+    let mut args = std::env::args().skip(1);
+    let mut filename: Option<String> = None;
+    while let Some(arg) = args.next() {
+        let mut value = || -> Option<String> { args.next() };
         if arg == "-h" || arg == "--help" {
-            println!("截图后读取指定位置的群聊名称。");
+            println!(
+                "         选项:\n\
+         \x20 -h, --help            显示帮助\n\
+        \x20 -o, --output <文件>    输出到文件"
+            );
             return;
         }
+        if arg == "-o" || arg == "--output" {
+            filename = Some(value().expect("未输入输出文件名称"));
+        }
     }
+
     if !std::fs::exists(DEFAULT_CONFIG_SELF).unwrap_or(false) {
         // std::fs::write(DEFAULT_CONFIG_SELF, )
         println!("不存在配置文件，自动生成。");
@@ -118,12 +129,16 @@ fn main() {
     }
 
     let agent = build_agent();
-    match config_self.api {
+    let ocr_result=match config_self.api {
         config::ApiProtocol::ChatCompletion => {
             recognize_with_chat_completion(&config_self, &cropped_image, &agent)
         }
         config::ApiProtocol::UmiOcr => recognize_with_umi_ocr(&config_self, &cropped_image, &agent),
         config::ApiProtocol::Dll => recognize_with_rapid_ocr(&config_self, &cropped_image),
+    };
+    if let Some(filename2)=filename && let Some(ocr_text)=ocr_result
+    {
+        std::fs::write(filename2, ocr_text).expect("写入文件失败");
     }
 }
 
@@ -153,7 +168,7 @@ fn recognize_with_chat_completion(
     config: &config::ConfigOCR,
     cropped_image: &DynamicImage,
     agent: &ureq::Agent,
-) {
+) -> Option<String> {
     if config.model_name.trim().is_empty() {
         panic!("api=cc 时必须配置 modelName。");
     }
@@ -200,8 +215,15 @@ fn recognize_with_chat_completion(
         );
     }
     match serde_json::from_str::<completion::ChatResponse>(&body) {
-        Ok(parsed) => println!("{}", parsed.choices[0].message.content),
-        Err(_) => eprintln!("{body}"),
+        Ok(parsed) => {
+            let res = parsed.choices[0].message.content.clone();
+            println!("{res}");
+            return Some(res);
+        }
+        Err(_) => {
+            eprintln!("{body}");
+            return None;
+        }
     }
 }
 
@@ -213,7 +235,7 @@ fn recognize_with_umi_ocr(
     config: &config::ConfigOCR,
     cropped_image: &DynamicImage,
     agent: &ureq::Agent,
-) {
+) -> Option<String> {
     if config.server_url.trim().is_empty() {
         panic!("api=umiocr 时必须配置 serverUrl（如 http://localhost:1224）。");
     }
@@ -230,16 +252,24 @@ fn recognize_with_umi_ocr(
             let text = text.trim();
             if text.is_empty() {
                 eprintln!("Umi-OCR: 图片里没有文字。");
+                return None;
             } else {
                 println!("{text}");
+                return Some(text.to_string());
             }
         }
-        Ok(None) => eprintln!("Umi-OCR: 图片里没有文字。"),
+        Ok(None) => {
+            eprintln!("Umi-OCR: 图片里没有文字。");
+            return None;
+        }
         Err(err) => panic!("{err}"),
     }
 }
 /// `api = dll`：用本机的 `RapidOCR-json.dll` 离线识别（实现在 `rapidocr` 模块）。
-fn recognize_with_rapid_ocr(config: &config::ConfigOCR, cropped_image: &DynamicImage) {
+fn recognize_with_rapid_ocr(
+    config: &config::ConfigOCR,
+    cropped_image: &DynamicImage,
+) -> Option<String> {
     let models = config
         .config_ocr_dll
         .as_ref()
@@ -249,11 +279,16 @@ fn recognize_with_rapid_ocr(config: &config::ConfigOCR, cropped_image: &DynamicI
             let text = text.trim();
             if text.is_empty() {
                 eprintln!("RapidOCR: 图片里没有文字。");
+                return None;
             } else {
                 println!("{text}");
+                return Some(text.to_string());
             }
         }
-        Ok(None) => eprintln!("RapidOCR: 图片里没有文字。"),
+        Ok(None) => {
+            eprintln!("RapidOCR: 图片里没有文字。");
+            return None;
+        }
         Err(err) => panic!("{err}"),
     }
 }
