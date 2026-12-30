@@ -71,6 +71,8 @@ CertUtil: -hashfile command completed successfully.
 
 rust项目可以使用`buildAll.cmd`一次性编译x64和arm64的程序。
 
+编译完成后，修改 [packRelease.py](../packRelease.py) 开头的两个目标文件夹，运行 `python packRelease.py`，会收集 C++/Rust 产物、资源和许可证到发布目录，并生成 x64 / ARM64 的 `.7z`。
+
 
 推荐C++项目使用
 ![alt text](image-1.png)
@@ -162,4 +164,3 @@ rust项目可以使用`buildAll.cmd`一次性编译x64和arm64的程序。
 <!-- 使用div防止显示错误 -->
 </details>
 欢迎贡献代码！无论是优化设计、修复 Bug 还是增加新功能，请 Fork 仓库并在修改后提交 PR。
-
