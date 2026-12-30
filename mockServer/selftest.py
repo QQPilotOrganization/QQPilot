@@ -22,6 +22,7 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -53,37 +54,64 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def start_server(port: int, *extra: str) -> subprocess.Popen:
+def start_server(port: int, *extra: str) -> tuple[
+    subprocess.Popen, list[bytes], list[bytes], list[threading.Thread]
+]:
     process = subprocess.Popen(
         [sys.executable, str(SERVER), "--port", str(port), *extra],
         cwd=HERE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
+    # 服务端会把带 base64 的完整响应 print 出来；Windows 管道缓冲区有限，
+    # 不一边运行一边读取的话，服务端会卡在 print 上，客户端等不到 HTTP 回复。
+    stdout_chunks: list[bytes] = []
+    stderr_chunks: list[bytes] = []
+    readers: list[threading.Thread] = []
+    for stream, chunks in ((process.stdout, stdout_chunks), (process.stderr, stderr_chunks)):
+        def drain(stream=stream, chunks=chunks) -> None:
+            while True:
+                data = stream.read(4096)
+                if not data:
+                    break
+                chunks.append(data)
+
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        readers.append(reader)
+
     base = f"http://127.0.0.1:{port}"
     for _ in range(50):
         try:
             with urllib.request.urlopen(base + "/", timeout=0.5):
-                return process
+                return process, stdout_chunks, stderr_chunks, readers
         except (urllib.error.URLError, ConnectionError):
             time.sleep(0.1)
     process.kill()
     raise SystemExit(f"服务没起来，端口 {port}")
 
 
-def stop_server(process: subprocess.Popen, verbose: bool) -> None:
+def stop_server(
+    process: subprocess.Popen,
+    verbose: bool,
+    stdout_chunks: list[bytes],
+    stderr_chunks: list[bytes],
+    readers: list[threading.Thread],
+) -> None:
     process.terminate()
     try:
-        out, err = process.communicate(timeout=5)
+        process.wait(timeout=5)
     except subprocess.TimeoutExpired:
         process.kill()
-        return
+        process.wait()
+    for reader in readers:
+        reader.join(timeout=2)
     if verbose:
         print("---- 服务端 stdout ----")
-        print(out.decode("utf-8", "replace"))
-        if err:
+        print(b"".join(stdout_chunks).decode("utf-8", "replace"))
+        if stderr_chunks:
             print("---- 服务端 stderr ----")
-            print(err.decode("utf-8", "replace"))
+            print(b"".join(stderr_chunks).decode("utf-8", "replace"))
 
 
 def post_json(base: str, path: str, payload: dict) -> dict:
@@ -175,7 +203,9 @@ def check_payload(payload: dict, mode: str, expected_count: int) -> None:
 def run_case(mode: str, count: int, delay: float, verbose: bool) -> None:
     print(f"\n=== 模式 {mode}，每类 {count} 个，延迟 {delay}s ===")
     port = free_port()
-    process = start_server(port, "--mode", mode, "--count", str(count), "--delay", str(delay))
+    process, stdout_chunks, stderr_chunks, readers = start_server(
+        port, "--mode", mode, "--count", str(count), "--delay", str(delay)
+    )
     base = f"http://127.0.0.1:{port}"
     try:
         status, body = get_bytes(base, "/")
@@ -223,7 +253,7 @@ def run_case(mode: str, count: int, delay: float, verbose: bool) -> None:
         if info_wav:
             check(info_wav[0] == 22050 and info_wav[1] == 16, "test.wav 22.05kHz/16bit", str(info_wav))
     finally:
-        stop_server(process, verbose)
+        stop_server(process, verbose, stdout_chunks, stderr_chunks, readers)
 
 
 def main(argv: list[str]) -> int:

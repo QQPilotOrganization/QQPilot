@@ -259,7 +259,7 @@ fn open(require_ready: bool) -> Result<QqTree, String> {
             );
         }
     });
-       let translate=localization::load();
+    let translate = localization::load();
 
     // Chromium 的 UIA Provider 只对 DPI 感知的客户端返回完整树；与 C++ 版
     // ThreadDpiAwarenessGuard 一样，在调用线程上临时切到 PerMonitorV2。
@@ -272,7 +272,7 @@ fn open(require_ready: bool) -> Result<QqTree, String> {
     let (hwnd, ready) = find_qq_window()
         .ok_or_else(|| "未找到 QQ 窗口（需要标题为 QQ 的 Chrome_WidgetWin_1 窗口）".to_string())?;
     if require_ready && !ready {
-        return Err(localization::get(&translate,"error.qq.window.notready"));
+        return Err(localization::get(&translate, "error.qq.window.notready"));
     }
 
     // 与 C++ 版 ComInitGuard 一致，用 STA 初始化当前线程。本进程通常在主线程先
@@ -571,6 +571,147 @@ pub(crate) fn unread_chat_point(at_detect: bool) -> Result<Option<PointI>, Strin
         }
         return Ok(Some(((left + right) / 2, (top + bottom) / 2)));
     }
+}
+
+fn chat_item_point(walker: &UITreeWalker, item: &UIElement) -> Option<PointI> {
+    // 首选会话名称 Text 的中心。
+    if let Some(info) = find_first_by_class_token(walker, item, "item__info") {
+        for child in children_of(walker, &info) {
+            if child.get_control_type().ok() == Some(ControlType::Text) {
+                let name = child.get_name().unwrap_or_default();
+                if !name.trim().is_empty()
+                    && let Ok(rect) = child.get_bounding_rectangle()
+                    && rect.get_right() > rect.get_left()
+                    && rect.get_bottom() > rect.get_top()
+                {
+                    return Some((
+                        (rect.get_left() + rect.get_right()) / 2,
+                        (rect.get_top() + rect.get_bottom()) / 2,
+                    ));
+                }
+            }
+        }
+    }
+    // 没有名称 Text 时退回会话项中心。
+    let rect = item.get_bounding_rectangle().ok()?;
+    if rect.get_right() <= rect.get_left() || rect.get_bottom() <= rect.get_top() {
+        return None;
+    }
+    Some((
+        (rect.get_left() + rect.get_right()) / 2,
+        (rect.get_top() + rect.get_bottom()) / 2,
+    ))
+}
+
+fn first_chat_name_point_in(tree: &QqTree) -> Result<Option<PointI>, String> {
+    let list = find_first_by_class_token(&tree.walker, &tree.root, "recent-contact-list")
+        .ok_or_else(|| "无障碍树里没有找到会话列表（recent-contact-list）".to_string())?;
+    let Some(item) = collect_by_class_token(&tree.walker, &list, "recent-contact-item")
+        .into_iter()
+        .next()
+    else {
+        return Ok(None);
+    };
+    Ok(chat_item_point(&tree.walker, &item))
+}
+
+fn find_chat_item_by_title(tree: &QqTree, list: &UIElement, title: &str) -> Option<UIElement> {
+    collect_by_class_token(&tree.walker, list, "recent-contact-item")
+        .into_iter()
+        .find(|item| {
+            chat_title(&tree.walker, item)
+                .map(|name| name.trim() == title.trim())
+                .unwrap_or(false)
+        })
+}
+
+/// 按聊天名称在会话列表里找会话：只查找当前无障碍树里已有的会话项，
+/// 找不到时返回 `Ok(false)`，不会为了查找而滚动会话列表。
+pub(crate) fn open_chat_by_title(title: &str, direct_action: bool) -> Result<bool, String> {
+    use uiautomation::patterns::{UIInvokePattern, UIScrollItemPattern};
+
+    let tree = open(true)?;
+    let list = find_first_by_class_token(&tree.walker, &tree.root, "recent-contact-list")
+        .ok_or_else(|| "无障碍树里没有找到会话列表（recent-contact-list）".to_string())?;
+    let Some(item) = find_chat_item_by_title(&tree, &list, title) else {
+        return Ok(false);
+    };
+
+    if let Ok(scroll_item) = item.get_pattern::<UIScrollItemPattern>() {
+        let _ = scroll_item.scroll_into_view();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+    let mut clicked = false;
+    if direct_action
+        && let Ok(invoke) = item.get_pattern::<UIInvokePattern>()
+        && invoke.invoke().is_ok()
+    {
+        clicked = true;
+    }
+    if !clicked && let Some((x, y)) = chat_item_point(&tree.walker, &item) {
+        crate::gui_operation::click_precise(x, y);
+        clicked = true;
+    }
+    if !clicked {
+        return Ok(false);
+    }
+    // 等会话真正切过来。
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if let Ok(Some(chat)) = current_chat()
+            && chat.name.trim() == title.trim()
+        {
+            break;
+        }
+    }
+    Ok(true)
+}
+
+/// 发送当前已打开聊天的输入框内容：优先点击/Invoke `.send-msg` 发送按钮，
+/// 按钮不可用或不存在时返回 `Ok(false)`，由调用方退回 Ctrl+Enter。
+pub(crate) fn trigger_send_button(direct_action: bool) -> Result<bool, String> {
+    use uiautomation::patterns::UIInvokePattern;
+
+    let tree = open(true)?;
+    let Some(button) = find_first_by_class_token(&tree.walker, &tree.root, "send-msg") else {
+        return Ok(false);
+    };
+    if !button.is_enabled().unwrap_or(false) {
+        return Ok(false);
+    }
+    if direct_action && let Ok(invoke) = button.get_pattern::<UIInvokePattern>() {
+        invoke
+            .invoke()
+            .map_err(|e| format!("Invoke 发送按钮失败: {e}"))?;
+        return Ok(true);
+    }
+    let rect = button
+        .get_bounding_rectangle()
+        .map_err(|e| format!("读取发送按钮坐标失败: {e}"))?;
+    if rect.get_right() <= rect.get_left() || rect.get_bottom() <= rect.get_top() {
+        return Ok(false);
+    }
+    crate::gui_operation::click_precise(
+        (rect.get_left() + rect.get_right()) / 2,
+        (rect.get_top() + rect.get_bottom()) / 2,
+    );
+    Ok(true)
+}
+
+/// 退出会话时要点击的位置：会话列表里第一个会话的聊天名称中心。
+pub(crate) fn first_chat_name_point() -> Result<Option<PointI>, String> {
+    let tree = open(true)?;
+    first_chat_name_point_in(&tree)
+}
+
+fn in_conversation_in(tree: &QqTree) -> bool {
+    find_first_by_class_token(&tree.walker, &tree.root, "chat-input-area").is_some()
+}
+
+/// 当前是否仍有会话打开（无障碍树里存在聊天输入区）。
+pub(crate) fn in_conversation() -> Result<bool, String> {
+    let tree = open(true)?;
+    Ok(in_conversation_in(&tree))
 }
 
 /// 纯 UIA 触发：找到第一条需要处理的未读会话，用 `ScrollItemPattern` 滚入视野，
@@ -1206,5 +1347,119 @@ mod tests {
             }
             Err(error) => println!("chat_messages error: {error}"),
         }
+    }
+
+    #[test]
+    #[ignore = "需要真实运行的 QQ"]
+    fn live_probe_input_editor() {
+        use uiautomation::patterns::*;
+
+        let tree = open(false).expect("open QQ tree");
+        let editor = find_first_by_class_token(&tree.walker, &tree.root, "ExEditor-qq-msg-editor")
+            .expect("input editor");
+        println!(
+            "editor: type={:?} name={:?} class={:?} focus={:?}",
+            editor.get_control_type(),
+            editor.get_name(),
+            editor.get_classname(),
+            editor.has_keyboard_focus()
+        );
+        match editor.get_pattern::<UIValuePattern>() {
+            Ok(pattern) => println!(
+                "ValuePattern: ok, readonly={:?}, value={:?}",
+                pattern.is_readonly(),
+                pattern.get_value()
+            ),
+            Err(error) => println!("ValuePattern: err {error:?}"),
+        }
+        match editor.get_pattern::<UILegacyIAccessiblePattern>() {
+            Ok(pattern) => println!(
+                "LegacyIAccessible: ok, value={:?}, default_action={:?}",
+                pattern.get_value(),
+                pattern.get_default_action()
+            ),
+            Err(error) => println!("LegacyIAccessible: err {error:?}"),
+        }
+        println!(
+            "TextPattern: {}",
+            editor.get_pattern::<UITextPattern>().is_ok()
+        );
+        println!(
+            "InvokePattern: {}",
+            editor.get_pattern::<UIInvokePattern>().is_ok()
+        );
+        println!(
+            "ScrollItemPattern: {}",
+            editor.get_pattern::<UIScrollItemPattern>().is_ok()
+        );
+    }
+
+    #[test]
+    #[ignore = "需要真实运行的 QQ"]
+    fn live_set_input_editor_text() {
+        use uiautomation::patterns::UILegacyIAccessiblePattern;
+
+        fn dump_editor(walker: &UITreeWalker, root: &UIElement) {
+            let Some(editor) = find_first_by_class_token(walker, root, "ExEditor-qq-msg-editor")
+            else {
+                println!("  editor not found");
+                return;
+            };
+            println!(
+                "  class={:?} name={:?}",
+                editor.get_classname(),
+                editor.get_name()
+            );
+            let mut parts = Vec::new();
+            let mut stack = vec![editor];
+            while let Some(element) = stack.pop() {
+                if element.get_control_type().ok() == Some(ControlType::Text) {
+                    let name = element.get_name().unwrap_or_default();
+                    if !name.is_empty() {
+                        parts.push(name);
+                    }
+                    continue;
+                }
+                let mut children = children_of(walker, &element);
+                children.reverse();
+                stack.extend(children);
+            }
+            println!("  text={:?}", parts.join("|"));
+        }
+
+        let tree = open(false).expect("open QQ tree");
+        let editor = find_first_by_class_token(&tree.walker, &tree.root, "ExEditor-qq-msg-editor")
+            .expect("input editor");
+        let legacy = editor
+            .get_pattern::<UILegacyIAccessiblePattern>()
+            .expect("legacy pattern");
+        println!("before: value={:?}", legacy.get_value());
+        dump_editor(&tree.walker, &tree.root);
+
+        let test_text = "qqpilot-uia-input-test";
+        println!("set_value(test): {:?}", legacy.set_value(test_text));
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        println!("after set: value={:?}", legacy.get_value());
+        if let Ok(tree) = open(false) {
+            dump_editor(&tree.walker, &tree.root);
+        }
+
+        println!("clear via set_value(\"\"): {:?}", legacy.set_value(""));
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        println!("after clear: value={:?}", legacy.get_value());
+        if let Ok(tree) = open(false) {
+            dump_editor(&tree.walker, &tree.root);
+        }
+    }
+
+    #[test]
+    #[ignore = "需要真实运行的 QQ"]
+    fn live_first_chat_and_conversation_state() {
+        let tree = open(false).expect("open QQ tree");
+        println!(
+            "first_chat_name_point: {:?}",
+            first_chat_name_point_in(&tree)
+        );
+        println!("in_conversation: {}", in_conversation_in(&tree));
     }
 }

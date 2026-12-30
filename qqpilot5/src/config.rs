@@ -132,6 +132,8 @@ pub struct Config {
     pub accessibility_fast_mode: bool,
     /// 将当前聊天名称追加到提示词结尾。
     pub accessibility_add_chat_name: bool,
+    /// WebSocket 监听端口（仅 127.0.0.1）。
+    pub websocket_port: u16,
 }
 
 impl Default for Config {
@@ -181,11 +183,17 @@ impl Default for Config {
             accessibility_best_effort_usernames: true,
             accessibility_fast_mode: false,
             accessibility_add_chat_name: false,
+            websocket_port: 8765,
         }
     }
 }
 
 impl Config {
+    /// `server_url = websocket` 表示进入 WebSocket 服务器模式。
+    pub fn is_websocket_mode(&self) -> bool {
+        self.server_url.trim().eq_ignore_ascii_case("websocket")
+    }
+
     /// 读取 config.ini / extra.json / system.txt。
     ///
     /// 缺失的键会回落到默认值并打一条 WARN，不会像 C# 版那样直接抛异常退出。
@@ -292,6 +300,7 @@ impl Config {
                 "accessibility_add_chat_name",
                 d.accessibility_add_chat_name,
             ),
+            websocket_port: get_u16(&ini, "websocket_port", d.websocket_port).max(1),
         }
     }
 }

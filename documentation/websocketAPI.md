@@ -1,6 +1,8 @@
-##  QQPilot Websocket API
+##  QQPilot Websocket API(1.5.21+ / v1.0)
 
-QQPilot提供一个websocket服务器等待连接。
+QQPilot提供一个websocket服务器等待连接：在“模型与接口”页把“服务器”选为 WebSocket（即配置 `server_url = websocket`）后启用，默认监听 `ws://127.0.0.1:8765`（端口由 `config.ini` 的 `websocket_port` 设置）。WebSocket 模式需要同时启用“启用无障碍树”，否则程序会报错退出。
+
+WebSocket 模式下 QQPilot 不再调用 LLM 自动回复：空闲时会扫描未读会话、读取消息、退出会话，并把读取到的消息以 `NewMessage` 主动推送给所有已连接的客户端。收到 `SendMessage` / `GetMessages` 等需要操作 QQ 界面的请求时，会等当前这一轮推送结束（退出会话）后再处理；格式错误或未知 `operation` 会直接返回 `ok:false`。
 
 获取所有聊天名称
 
@@ -51,7 +53,10 @@ QQPilot发送
         "files": ["data:text/plain;base64,AAAA"]
     }...]
 }
-朝原本无障碍树中不可点击的聊天中发消息时，程序会在聊天列表处自动向下滚动，发送完成消息后，自动再次滚动至顶端。
+```
+朝原本无障碍树中不可点击的聊天中发消息会失败。
+只会在当前无障碍树已有的会话中查找聊天名称，不会为了查找自动滚动会话列表；
+发送/读取完成后也不会自动滚回会话列表顶端。
 返回
 ```json
 {
@@ -77,9 +82,9 @@ QQPilot发送
         "files": ["data:text/plain;base64,AAAA"]
     }...]
 }
-QQPilot不做去重。
-```
 
+```
+QQPilot不做去重。
 出错了
 ```json
 {

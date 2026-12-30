@@ -10,7 +10,7 @@
 |模型名称    | 填写使用的模型          |
 |视觉模型    | 选定的模型是否是视觉模型，如果不是，则不会传任何图片给API          |
 |API Key|填写LLM 提供商的API Key，如果是Ollama，可以填写随机值|
-|服务器|支持直接使用Ollama(http://localhost:11434/api/chat),内置模型（Jaccard）和填写URL。填写类似https://example.com/v1 定向到 https://example.com/v1/chat/completions/，若开启 **强制使用Ollama API** ，填写类似https://example.com 即可，会自动定向到 https://example.com/api/chat|
+|服务器|支持直接使用Ollama(http://localhost:11434/api/chat),内置模型（Jaccard）、填写URL和 WebSocket。填写类似https://example.com/v1 定向到 https://example.com/v1/chat/completions/，若开启 **强制使用Ollama API** ，填写类似https://example.com 即可，会自动定向到 https://example.com/api/chat。选择 WebSocket（配置为 `server_url = websocket`）会进入 WebSocket 服务器模式|
 |请求的额外参数|API请求的额外参数，`{"think":false}`可以让Ollama API 的模型不思考 |
 |远程服务器超时|在时间到后关闭连接，对于性能较差的计算机，使用本地模型时建议保持`300`或者更高|
 |上传图片|发送完结果后上传`.\Images`下面的图片，API返回的图片必定发送 |
@@ -31,8 +31,14 @@
 |把运行日志附带发送|发送上一次发送消息后至今的所有日志|
 |解析LLM幻觉导致的结构化输出|仅当回复开头就是 `[time]` / `[username]` / `[content]` 这些标记时，才按结构化格式解析并只发送 `[content]` 段；关闭则原样发送|
 |启用无障碍树|通过 Windows UI Automation 读取 QQ 界面：未读角标、拖选消息后的“复制”按钮和自身昵称改为从无障碍树提取。需要进程完整性级别不低于 Medium（在低完整性的沙箱里看不到 Chromium 的树）|
-|使用 UI Automation 直接触发元素|无障碍模式下，打开未读会话和点击“复制”按钮改用 UIA 的 InvokePattern / ScrollItemPattern 直接触发，不移动鼠标；关闭后用树里取到的坐标做鼠标点击。开启“只检查 @”时只选择摘要带“有人@我”的会话|
+|使用 UI Automation 直接触发元素*|无障碍模式下，打开未读会话和点击“复制”按钮改用 UIA 的 InvokePattern / ScrollItemPattern 直接触发，不移动鼠标；关闭后用树里取到的坐标做鼠标点击。开启“只检查 @”时只选择摘要带“有人@我”的会话|
+|尽力提供聊天内的用户名*|框选前、框选后各读一次无障碍树里的文本消息列表，与剪贴板复制出的聊天记录按“消息文字完全相等”匹配，维护“文字→真实用户名”对应表。同一段文字由不同成员发过时该条标记为歧义不再使用；语音等无法框选的消息无法学习，因此是尽力而为|
+|快速模式（仅从无障碍树读取消息）*|不拖选、不复制，只从无障碍树读取当前可见的文本消息发给模型；图片、语音等非文本消息会被忽略。用户名优先查“文字→用户名”对应表，没有时退回树上的发送者昵称|
+|将聊天名称加入提示词*|在系统提示词结尾追加一行 `当前聊天名称：name`（读取不到聊天名称时不追加）|
+|WebSocket 端口*|WebSocket 服务器监听端口，默认 `8765`。位于“模型与接口”页，仅在“服务器”选择 WebSocket 后可编辑；需要启用无障碍树，否则程序会报错退出。协议见 [websocketAPI.md](websocketAPI.md)|
 |随机点击偏移 / 普通偏移 / 红点偏移|对鼠标点击位置随机偏移，一般的点击使用普通偏移的像素值，红点使用红点的像素值且固定往左上角偏移。模板匹配不随机偏移|
 
 
 [1]修改群昵称不会影响判断。
+
+[2]带 `*` 的选项依赖“启用无障碍树”；未启用无障碍树时这些选项不生效。

@@ -1,12 +1,15 @@
 # mockServer
 
 QQPilot 的假 LLM 服务，用来测"模型回复里带**图片 / 音频 / 文件**"这条链路。
-纯 Python 标准库（3.8+），不用装包、不联网。
+HTTP 假 LLM 服务只用 Python 标准库，不用装包、不联网；另带一个 WebSocket 测试客户端，
+用来测试 QQPilot 的 WebSocket 模式（需要 `websockets` 包）。
 
 ```
 mockServer/
   mockServer.py   服务本体
   selftest.py     自检（起服务、跑一遍所有链路、校验 png/wav 合不合法）
+  ws_check.py     QQPilot WebSocket 测试客户端
+  ws_selftest.py  WebSocket 客户端离线自检（内置假 QQPilot 服务端）
 ```
 
 ## 启动
@@ -87,6 +90,7 @@ forceollamaapi = false
 ```powershell
 python selftest.py            # 76 项检查，覆盖三种模式 + Ollama + 媒体文件合法性
 python selftest.py --quick    # 只跑 mixed
+.\.venv\Scripts\python.exe ws_selftest.py   # WebSocket 客户端离线自检，10 项检查
 ```
 
 它会在随机端口起一个临时实例，检查：
@@ -98,6 +102,45 @@ python selftest.py --quick    # 只跑 mixed
 * `--delay 0.5` 真的慢了
 * `/media/test.png` 的每个 PNG chunk CRC 都对、尺寸 48x48
 * `/media/test.wav` 是合法 RIFF/WAVE、22.05kHz/16bit
+
+`ws_selftest.py` 不需要启动 QQPilot 或 QQ：它在本地随机端口起一个假 QQPilot WebSocket
+服务端，验证 `ws_check.py` 的请求形状、回复解析、等待回复期间先到的 `NewMessage`
+推送、`SendMessage` 的附件编码，以及 `listen`。WebSocket 客户端使用 `websockets`
+（当前 `.venv` 已安装 17.4；新建环境时先 `pip install websockets`）。
+
+## 测试 QQPilot 的 WebSocket 模式
+
+先把 QQPilot 的 `config.ini` 设成：
+
+```ini
+server_url = websocket
+websocket_port = 8765
+accessibility_tree = true
+```
+
+启动 QQPilot 后，在 `mockServer` 目录运行（`.venv` 里已装好 `websockets`；如果已经
+激活虚拟环境或用全局 Python 安装了它，把下面的解释器换成 `python` 即可）：
+
+```powershell
+.\.venv\Scripts\python.exe ws_check.py names
+.\.venv\Scripts\python.exe ws_check.py messages "112341234345345"
+.\.venv\Scripts\python.exe ws_check.py send "112341234345345" "你好" --image x64\test1.png --file x64\test1.txt
+.\.venv\Scripts\python.exe ws_check.py listen
+```
+
+默认连接 `ws://127.0.0.1:8765`，换端口用 `--url ws://127.0.0.1:9000`。各命令对应
+[`documentation/websocketAPI.md`](../documentation/websocketAPI.md) 里的操作：
+
+| 命令 | 发送的 operation | 说明 |
+|---|---|---|
+| `names` | `GetChatNames` | 打印聊天名称列表 |
+| `messages <聊天名>` | `GetMessages` | 打印聊天记录 |
+| `send <聊天名> [正文]` | `SendMessage` | 正文可省略；附件用 `--image` / `--audio` / `--file`，可重复 |
+| `listen [--seconds N]` | 无 | 只接收并打印 `NewMessage` 主动推送，`N=0` 时直到 Ctrl+C |
+
+`send` 至少要有正文或一个附件才会发请求。图片按协议发裸 base64，音频和文件发
+data URL。等待 `GetMessages` / `SendMessage` 回复时如果先收到 `NewMessage` 推送，
+`ws_check.py` 会把推送打印出来再继续等回复；等待秒数用 `--timeout` 调整（默认 15）。
 
 ## 自己准备附件
 

@@ -6,6 +6,7 @@
 mod accessibility;
 mod answer;
 mod audio;
+mod chat_actions;
 mod chat_content;
 mod clipboard;
 mod config;
@@ -22,6 +23,7 @@ mod update;
 mod upload;
 mod upload_content;
 mod vision;
+mod websocket;
 
 use std::fs;
 use std::io::Write;
@@ -36,19 +38,18 @@ use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
 
 use answer::Answer;
 use log::Color;
-use positions::{PointI, RectI};
+use positions::RectI;
 use upload_content::UploadContent;
 // use windows_version::OsVersion;
 
 use crate::gui_operation::press_key;
 // use crate::cached_point::CachedPoint;
-use crate::sleep::ms_output;
 use crate::windows8::windows8;
 
 /// 自动聚焦线程是否继续运行。
 static AUTO_FOCUS_SHOULD_RUN: AtomicBool = AtomicBool::new(true);
 /// Ctrl+C 置位，主循环据此收尾退出。
-static CANCELLED: AtomicBool = AtomicBool::new(false);
+pub(crate) static CANCELLED: AtomicBool = AtomicBool::new(false);
 
 /// Ctrl+C
 unsafe extern "system" fn console_ctrl_handler(_ctrl_type: u32) -> i32 {
@@ -66,6 +67,13 @@ fn main() {
     let translate = localization::load();
 
     let settings = config::init();
+    if settings.is_websocket_mode() && !settings.accessibility_tree {
+        log::error(localization::get(
+            &translate,
+            "error.websocket.requires_accessibility",
+        ));
+        std::process::exit(1);
+    }
     // sleep::ms_output(20000);
     // return;
 
@@ -202,47 +210,31 @@ fn main() {
         sleep::ms(1000);
     }
 
-    // 实际窗口尺寸
-    let size: (i32, i32) = (
-        (settings.width as f32 * settings.scale) as i32,
-        (settings.height as f32 * settings.scale) as i32,
-    );
-
-    log::debug(format!("window size : {:?}", size));
-
-    // 聊天列表实际区域
-    let chat_list = positions::to_actual_size(positions::CHAT_LIST_BBOX_RELATIVE_SIZE, size);
-    // 聊天区域实际区域
-    let conversation = positions::to_actual_size(positions::CONVERSATION_BBOX_RELATIVE_SIZE, size);
-    // 输入框实际区域
-    let comment_section =
-        positions::to_actual_size(positions::COMMENT_SECTION_BBOX_RELATIVE_SIZE, size);
-    // 拖拽起止位置
-    let start_dragging =
-        positions::to_actual_point(positions::START_DRAGGING_RELATIVE_POSITION, size);
-    let end_dragging = positions::to_actual_point(positions::END_DRAGGING_RELATIVE_POSITION, size);
-    // 聊天按钮和联系人按钮位置
-    let chat_button = positions::to_actual_point(positions::CHAT_BUTTON_RELATIVE_POSITION, size);
-    let contact_button =
-        positions::to_actual_point(positions::CONTACT_BUTTON_RELATIVE_POSITION, size);
-    // @ 位置实际区域
-    let at_place = positions::to_actual_size(positions::AT_PLACE_BBOX_RELATIVE_SIZE, size);
-    // 上传图片和复制按钮可能区域
-    let upload_image_possible =
-        positions::to_actual_size(positions::UPLOAD_IMAGE_POSSIBLE_BBOX_RELATIVE_SIZE, size);
-    let copy_button_possible =
-        positions::to_actual_size(positions::COPY_BUTTON_POSSIBLE_BBOX_RELATIVE_SIZE, size);
-
-    //录音按钮和进入录音模式的按钮可能区域
-    let record_audio_possible =
-        positions::to_actual_size(positions::RECORD_AUDIO_POSSIBLE_BBOX_RELATIVE_SIZE, size);
-
-    let _qq_window_size = positions::to_actual_size((0.0, 0.0, 1.0, 1.0), size);
-    let recording_audio_possible =
-    //qq_window_size;
-    positions::to_actual_size(positions::RECORDING_AUDIO_POSSIBLE_BBOX_RELATIVE_SIZE, size);
+    let layout = chat_actions::Layout::from_config(settings);
+    log::debug(format!(
+        "window size : {:?}",
+        (
+            (settings.width as f32 * settings.scale) as i32,
+            (settings.height as f32 * settings.scale) as i32,
+        )
+    ));
+    // 下面这些局部别名保持后续逻辑简洁；坐标统一由 Layout 计算。
+    let comment_section = layout.comment_section;
+    let upload_image_possible = layout.upload_image_possible;
+    let record_audio_possible = layout.record_audio_possible;
+    let recording_audio_possible = layout.recording_audio_possible;
     // SAFETY: 传入的是本文件里 'static 的合法处理函数。
     unsafe { SetConsoleCtrlHandler(Some(console_ctrl_handler), 1) };
+
+    if settings.is_websocket_mode() {
+        if let Err(error) = websocket::websocket_mode_main(settings, &layout, &translate) {
+            log::error(format!("WebSocket 模式退出: {error}"));
+            std::process::exit(1);
+        }
+        AUTO_FOCUS_SHOULD_RUN.store(false, Ordering::Relaxed);
+        let _ = auto_focus_thread.join();
+        return;
+    }
 
     let mut answer_model: Option<Answer> = None;
     // 空闲累计秒数 + 下一次检查更新要攒够多少秒（启动后先查一次，之后每两小时一次）。
@@ -262,7 +254,7 @@ fn main() {
         );
         let _ = std::io::stdout().flush();
 
-        let mut contain = contains_red_dot(settings, chat_list, at_place);
+        let mut contain = chat_actions::find_unread_point(settings, &layout);
 
         if contain == (0, 0) {
             sleep::s(2);
@@ -279,7 +271,7 @@ fn main() {
 
         //防抖
         sleep::ms(500);
-        contain = contains_red_dot(settings, chat_list, at_place);
+        contain = chat_actions::find_unread_point(settings, &layout);
         if contain == (0, 0) {
             continue;
         }
@@ -291,24 +283,7 @@ fn main() {
         ));
         log::reset();
 
-        // 无障碍模式 + 直接触发：用会话项的 InvokePattern 打开未读会话，不移动鼠标。
-        let opened_by_invoke = if settings.accessibility_tree && settings.accessibility_direct_action
-        {
-            match accessibility::invoke_unread_chat(settings.at_detect) {
-                Ok(opened) => opened,
-                Err(error) => {
-                    log::debug(format!(
-                        "无障碍树直接触发未读会话失败，回退鼠标点击: {error}"
-                    ));
-                    false
-                }
-            }
-        } else {
-            false
-        };
-        if !opened_by_invoke {
-            gui_operation::click_red_dot(contain.0 as i32, contain.1 as i32);
-        }
+        chat_actions::open_unread_chat(settings, contain);
         sleep::ms(1000);
         if settings.accessibility_tree {
             match accessibility::self_name() {
@@ -317,199 +292,19 @@ fn main() {
             }
         }
 
-        let accessibility_tree = settings.accessibility_tree;
-        let fast_mode = accessibility_tree && settings.accessibility_fast_mode;
-        let learn_usernames = accessibility_tree
-            && !fast_mode
-            && settings.accessibility_best_effort_usernames;
-
-        let chat_contents: Vec<chat_content::ChatContent> = if fast_mode {
-            // 快速模式：不拖选、不复制，只从无障碍树读取当前可见的文本消息。
-            match accessibility::chat_messages() {
-                Ok(messages) => {
-                    let contents = build_fast_chat_contents(messages, &character_name);
-                    if contents.is_empty() {
-                        log::error(localization::get(
-                            &translate,
-                            "warning.message.notextracted",
-                        ));
-                        spinner::stop();
-                        go_back(
-                            settings,
-                            chat_button,
-                            contact_button,
-                            copy_button_possible,
-                            upload_image_possible,
-                            recording_audio_possible,
-                        );
-                        continue;
-                    }
-                    contents
-                }
-                Err(error) => {
-                    log::warn(format!("无障碍树快速模式读取消息失败: {error}"));
-                    spinner::stop();
-                    go_back(
-                        settings,
-                        chat_button,
-                        contact_button,
-                        copy_button_possible,
-                        upload_image_possible,
-                        recording_audio_possible,
-                    );
-                    continue;
-                }
-            }
-        } else {
-            // “尽力提供用户名”：框选前先读一次树上的消息列表。
-            let messages_before = if learn_usernames {
-                match accessibility::chat_messages() {
-                    Ok(messages) => Some(messages),
-                    Err(error) => {
-                        log::debug(format!("无障碍树读取框选前的消息列表失败: {error}"));
-                        None
-                    }
-                }
-            } else {
-                None
-            };
-
-            gui_operation::drag_from_to_simple(
-                start_dragging.0,
-                start_dragging.1,
-                end_dragging.0,
-                end_dragging.1,
-            );
-            sleep::ms(500);
-
-            // 框选后再读一次，作为匹配用户名的第二次快照。
-            let messages_after = if learn_usernames {
-                match accessibility::chat_messages() {
-                    Ok(messages) => Some(messages),
-                    Err(error) => {
-                        log::debug(format!("无障碍树读取框选后的消息列表失败: {error}"));
-                        None
-                    }
-                }
-            } else {
-                None
-            };
-
-            gui_operation::goto_center(conversation);
-            sleep::ms(500);
-
-            clipboard::set_text("");
-
-            let copy_action: CopyAction = if accessibility_tree {
-                if settings.accessibility_direct_action {
-                    // 优先用操作栏里按钮的 InvokePattern 直接复制；失败再退回树坐标 + 鼠标点击。
-                    if wait_invoke_copy_button(std::time::Duration::from_secs(3)) {
-                        CopyAction::Invoked
-                    } else {
-                        wait_copy_button(std::time::Duration::from_secs(1))
-                            .map(CopyAction::Click)
-                            .unwrap_or(CopyAction::Unavailable)
-                    }
-                } else {
-                    // 拖选消息后弹出的操作栏里有“复制”按钮，直接从无障碍树取它的位置。
-                    wait_copy_button(std::time::Duration::from_secs(3))
-                        .map(CopyAction::Click)
-                        .unwrap_or(CopyAction::Unavailable)
-                }
-            } else {
-                vision::screenshot(copy_button_possible);
-                sleep::ms(1000);
-                let copy_points =
-                    vision::find_templates(vision::SCREENSHOT_FILE, "./copy.png", 30, 1)
-                        .unwrap_or_else(|_| {
-                            panic!(
-                                "{}",
-                                localization::get(&translate, "error.matchtemplate.failed")
-                            )
-                        });
-                copy_points
-                    .first()
-                    .map(|&(x, y)| {
-                        CopyAction::Click((
-                            x as i32 + copy_button_possible.0,
-                            y as i32 + copy_button_possible.1,
-                        ))
-                    })
-                    .unwrap_or(CopyAction::Unavailable)
-            };
-            if copy_action == CopyAction::Unavailable && settings.tab_after_match_template_failed {
-                log::print(localization::get(&translate, "error.matchtemplate.failed"));
-                for _ in 0..(settings.scroll * 2) {
-                    sleep::ms(400);
-                    gui_operation::scroll_down(480);
-                }
-                sleep::ms(400);
-
-                gui_operation::click_center(comment_section);
-                for _ in 0..settings.tab_times {
-                    gui_operation::tab();
-                    sleep::ms(400);
-                }
-                gui_operation::press_key("enter");
-                sleep::ms(200);
-            } else if let CopyAction::Click((x, y)) = copy_action {
-                sleep::ms(800);
-                // 精确点击：偏差会被"随机偏移"带出按钮。
-                gui_operation::click_precise(x, y);
-                sleep::ms(1500);
-            } else if copy_action == CopyAction::Invoked {
-                sleep::ms(1500);
-            } else {
-                log::error(localization::get(
-                    &translate,
-                    "warning.message.notextracted",
-                ));
+        let chat_contents = match chat_actions::collect_open_chat_messages(
+            settings,
+            &layout,
+            &character_name,
+            &translate,
+        ) {
+            Ok(contents) => contents,
+            Err(error) => {
+                log::warn(error);
                 spinner::stop();
-                go_back(
-                    settings,
-                    chat_button,
-                    contact_button,
-                    copy_button_possible,
-                    upload_image_possible,
-                    recording_audio_possible,
-                );
+                chat_actions::exit_chat(settings, &layout);
                 continue;
             }
-
-            let chat_content_text = clipboard::get_text();
-            if chat_content_text.is_empty() {
-                log::error(localization::get(
-                    &translate,
-                    "warning.message.notextracted",
-                ));
-                spinner::stop();
-                go_back(
-                    settings,
-                    chat_button,
-                    contact_button,
-                    copy_button_possible,
-                    upload_image_possible,
-                    recording_audio_possible,
-                );
-                continue;
-            }
-
-            let parsed = conversation::parse_chat_log(&chat_content_text, &character_name);
-            if learn_usernames {
-                match (messages_before.as_ref(), messages_after.as_ref()) {
-                    (Some(before), Some(after)) => {
-                        let matched =
-                            accessibility::learn_usernames_from_copy(&parsed, before, after);
-                        log::debug(format!("无障碍用户名对应表：本次匹配 {matched} 条消息"));
-                    }
-                    _ => {
-                        log::debug(
-                            "无障碍用户名对应表：框选前或框选后的消息列表读取失败，跳过本次学习",
-                        );
-                    }
-                }
-            }
-            parsed
         };
 
         spinner::start(
@@ -520,31 +315,31 @@ fn main() {
         gui_operation::click_center(comment_section);
         gui_operation::clear_input_section();
 
-        let prompt_with_chat_name = if accessibility_tree && settings.accessibility_add_chat_name {
-            match accessibility::current_chat() {
-                Ok(Some(chat)) if !chat.name.trim().is_empty() => Some(format_prompt_with_chat_name(
-                    &settings.system_prompt,
-                    chat.name.trim(),
-                )),
-                Ok(_) => {
-                    log::debug("无障碍树没有读到当前聊天名称，跳过加入提示词".to_string());
-                    None
+        let prompt_with_chat_name =
+            if settings.accessibility_tree && settings.accessibility_add_chat_name {
+                match accessibility::current_chat() {
+                    Ok(Some(chat)) if !chat.name.trim().is_empty() => Some(
+                        format_prompt_with_chat_name(&settings.system_prompt, chat.name.trim()),
+                    ),
+                    Ok(_) => {
+                        log::debug("无障碍树没有读到当前聊天名称，跳过加入提示词".to_string());
+                        None
+                    }
+                    Err(error) => {
+                        log::debug(format!("无障碍树读取当前聊天名称失败: {error}"));
+                        None
+                    }
                 }
-                Err(error) => {
-                    log::debug(format!("无障碍树读取当前聊天名称失败: {error}"));
-                    None
-                }
-            }
-        } else {
-            None
-        };
+            } else {
+                None
+            };
 
         let model = answer_model.get_or_insert_with(Answer::new);
         let results = match prompt_with_chat_name.as_deref() {
             Some(prompt) => model.get_answer_with(&chat_contents, prompt),
             None => model.get_answer(&chat_contents),
         }
-            .unwrap_or_else(|| UploadContent::text_only(""));
+        .unwrap_or_else(|| UploadContent::text_only(""));
         let result = results.text.clone().unwrap_or_default();
         let images_to_upload = results.absolute_images();
         let audios_to_upload = results.absolute_audios();
@@ -616,14 +411,7 @@ fn main() {
                 ));
             }
 
-            go_back(
-                settings,
-                chat_button,
-                contact_button,
-                copy_button_possible,
-                upload_image_possible,
-                recording_audio_possible,
-            );
+            chat_actions::exit_chat(settings, &layout);
             continue;
         }
 
@@ -658,14 +446,7 @@ fn main() {
         log::print(localization::get(&translate, "info.quitconversation"));
 
         gui_operation::clear_input_section();
-        go_back(
-            settings,
-            chat_button,
-            contact_button,
-            copy_button_possible,
-            upload_image_possible,
-            recording_audio_possible,
-        );
+        chat_actions::exit_chat(settings, &layout);
     }
 
     log::set_color(Color::Red);
@@ -675,107 +456,6 @@ fn main() {
 
     AUTO_FOCUS_SHOULD_RUN.store(false, Ordering::Relaxed);
     let _ = auto_focus_thread.join();
-}
-
-fn contains_red_dot(
-    settings: &config::Config,
-    chat_list: (i32, i32, i32, i32),
-    at_place: (i32, i32, i32, i32),
-) -> (u32, u32) {
-    if settings.accessibility_tree {
-        // 无障碍树模式：未读角标直接从树里读，不再截图做颜色匹配。
-        return match accessibility::unread_chat_point(settings.at_detect) {
-            Ok(Some((x, y))) => (x.max(0) as u32, y.max(0) as u32),
-            Ok(None) => (0, 0),
-            Err(error) => {
-                log::debug(format!("无障碍树读取未读消息失败: {error}"));
-                (0, 0)
-            }
-        };
-    }
-    let mut contain = if settings.at_detect {
-        // vision::screenshot(at_place);
-        vision::screenshot(at_place);
-        sleep::ms(200);
-
-        vision::contains_red_dot(vision::rect((
-            0,
-            0,
-            at_place.2 - at_place.0,
-            at_place.3 - at_place.1,
-        )))
-    } else {
-        vision::screenshot(chat_list);
-        sleep::ms(200);
-        vision::contains_red_dot(vision::rect((
-            0,
-            0,
-            chat_list.2 - chat_list.0,
-            chat_list.3 - chat_list.1,
-        )))
-    };
-    if contain == (0, 0) {
-        return (0, 0);
-    }
-    contain.0 += (if settings.at_detect {
-        at_place.0
-    } else {
-        chat_list.0
-    })
-    .unsigned_abs();
-    contain.1 += (if settings.at_detect {
-        at_place.1
-    } else {
-        chat_list.1
-    })
-    .unsigned_abs();
-    contain
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CopyAction {
-    /// 已经通过无障碍树的 InvokePattern 触发“复制”。
-    Invoked,
-    /// 需要鼠标点击该屏幕坐标（按钮中心）。
-    Click((i32, i32)),
-    /// 没找到复制按钮。
-    Unavailable,
-}
-
-/// 快速模式：把无障碍树里的文本消息转换成给模型用的 [`chat_content::ChatContent`]。
-///
-/// 只保留当前可见（`!offscreen`）的文本消息；用户名优先查“文字 -> 用户名”对应表，
-/// 表里没有时退回树上的发送者昵称。
-fn build_fast_chat_contents(
-    messages: Vec<accessibility::TreeMessage>,
-    own_name: &str,
-) -> Vec<chat_content::ChatContent> {
-    messages
-        .into_iter()
-        .filter(|message| !message.offscreen)
-        .filter_map(|message| {
-            let text = message.text.trim();
-            if text.is_empty() {
-                return None;
-            }
-            let username = accessibility::lookup_username(text).unwrap_or_else(|| {
-                if message.own_by_myself {
-                    own_name.trim().to_string()
-                } else if !message.sender.trim().is_empty() {
-                    message.sender.trim().to_string()
-                } else {
-                    "未知".to_string()
-                }
-            });
-            Some(chat_content::ChatContent::new(
-                username,
-                Vec::new(),
-                text.to_string(),
-                message.time,
-                message.own_by_myself,
-            ))
-        })
-        .collect()
 }
 
 /// 在系统提示词结尾追加当前聊天名称。
@@ -788,51 +468,11 @@ fn format_prompt_with_chat_name(system_prompt: &str, chat_name: &str) -> String 
     }
 }
 
-/// 无障碍树模式下等待“复制”操作栏出现，返回复制按钮中心点（屏幕物理坐标）。
-fn wait_copy_button(timeout: std::time::Duration) -> Option<(i32, i32)> {
-    let deadline = std::time::Instant::now() + timeout;
-    loop {
-        match accessibility::copy_button_rect() {
-            Ok(Some((left, top, right, bottom))) => {
-                return Some(((left + right) / 2, (top + bottom) / 2));
-            }
-            Ok(None) => {}
-            Err(error) => {
-                log::debug(format!("无障碍树读取复制按钮失败: {error}"));
-                return None;
-            }
-        }
-        if std::time::Instant::now() >= deadline {
-            return None;
-        }
-        sleep::ms(200);
-    }
-}
-
-/// 等待“复制”操作栏出现，并用按钮的 InvokePattern 直接触发（不移动鼠标）。
-fn wait_invoke_copy_button(timeout: std::time::Duration) -> bool {
-    let deadline = std::time::Instant::now() + timeout;
-    loop {
-        match accessibility::invoke_copy_button() {
-            Ok(true) => return true,
-            Ok(false) => {}
-            Err(error) => {
-                log::debug(format!("无障碍树直接触发复制按钮失败: {error}"));
-                return false;
-            }
-        }
-        if std::time::Instant::now() >= deadline {
-            return false;
-        }
-        sleep::ms(200);
-    }
-}
-
 /// 把模型回复里带的附件逐个上传并发送
 /// 文件使用外部exe:UplaodFiles
 /// 依次上传一轮回复带的所有附件：图片 → 文件 → 音频。
 #[allow(clippy::too_many_arguments)]
-fn upload_attachments(
+pub(crate) fn upload_attachments(
     scale: f32,
     translate: &serde_json::Value,
     upload_image_possible: RectI,
@@ -886,7 +526,7 @@ fn upload_attachments(
 ///
 /// 之前这里套了五层 `if let`，失败分支全是同一句"模板匹配失败 + 按 esc"；
 /// 现在拆成两个小函数，错误往上抛，收尾只有一个地方做。
-fn upload_audios(
+pub(crate) fn upload_audios(
     scale: f32,
     record_audio_possible: RectI,
     recording_audio_possible: RectI,
@@ -993,61 +633,6 @@ fn upload_image_without_send(upload_image_possible: RectI) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-/// 对应 `Program.GoBack`：确保已经退出会话。
-fn go_back(
-    settings: &config::Config,
-    chat_button: PointI,
-    _contact_button: PointI,
-    copy_button_possible: RectI,
-    upload_image_possible: RectI,
-    recording_audio_possible: RectI,
-) {
-    let mut count = 0;
-    loop {
-        gui_operation::click(
-            chat_button.0 + (100.0 * settings.scale) as i32,
-            chat_button.1 + (80.0 * settings.scale) as i32,
-        );
-        sleep::ms(3000);
-
-        if count > 2 {
-            break;
-        }
-        count += 1;
-
-        vision::screenshot(upload_image_possible);
-        sleep::ms(1500);
-        let upload_points =
-            vision::find_templates(vision::SCREENSHOT_FILE, "./uploadImage.png", 30, 1)
-                .unwrap_or(vec![]);
-        if !upload_points.is_empty() {
-            log::print(format!("({},{})", upload_points[0].0, upload_points[0].1));
-            continue;
-        }
-        if settings.remote_audios {
-            vision::screenshot(recording_audio_possible);
-            let points = vision::find_templates(vision::SCREENSHOT_FILE, "./recording.png", 30, 1)
-                .unwrap_or(vec![]);
-            if !points.is_empty() {
-                log::print(format!("({},{})", points[0].0, points[0].1));
-                continue;
-            }
-        }
-        vision::screenshot(copy_button_possible);
-        sleep::ms(1500);
-        let copy_points =
-            vision::find_templates(vision::SCREENSHOT_FILE, "./copy.png", 30, 1).unwrap_or(vec![]);
-        if !copy_points.is_empty() {
-            log::print(format!("({},{})", copy_points[0].0, copy_points[0].1));
-            continue;
-        }
-
-        break;
-    }
-    ms_output((settings.sleep * 1000) as u64);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1071,17 +656,16 @@ mod tests {
 
     #[test]
     fn fast_contents_keep_only_visible_text_messages() {
-        let message = |sender: &str, text: &str, own: bool, offscreen: bool| {
-            accessibility::TreeMessage {
+        let message =
+            |sender: &str, text: &str, own: bool, offscreen: bool| accessibility::TreeMessage {
                 id: String::new(),
                 sender: sender.to_string(),
                 text: text.to_string(),
                 time: "12:00".to_string(),
                 own_by_myself: own,
                 offscreen,
-            }
-        };
-        let contents = build_fast_chat_contents(
+            };
+        let contents = chat_actions::build_fast_chat_contents(
             vec![
                 message("Alice", "快速模式可见消息XYZ", false, false),
                 message("Bob", "旧消息", false, true),

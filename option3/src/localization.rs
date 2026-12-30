@@ -146,6 +146,7 @@ mod tests {
 
     "option.server.builtin": "内置模型",
     "option.server.custom": "自定义",
+    "option.server.websocket": "WebSocket",
     "option.mouse.smooth": "平滑鼠标移动",
     "option.random.offset": "随机点击偏移",
     "option.random.offset.max": "普通偏移(px)",
@@ -166,9 +167,11 @@ mod tests {
     "option.accessibility.best_effort_usernames": "尽力提供聊天内的用户名*",
     "option.accessibility.fast_mode": "快速模式（仅从无障碍树读取消息）*",
     "option.accessibility.add_chat_name": "将聊天名称加入提示词*",
+    "option.accessibility.websocket_port": "WebSocket 端口*",
     "option.hint.accessibility.tree": "通过 UI Automation 读取 QQ 界面；启用后红点、复制按钮和自身昵称改为从无障碍树提取。带 * 的选项依赖“启用无障碍树”",
     "error.qq.window.notready": "QQ 窗口尚未就绪（隐藏、最小化或尺寸过小）",
     "error.accessibility.tree.get.name": "无障碍树读取自身昵称失败，暂时使用 config.ini 的 name",
+    "error.websocket.requires_accessibility": "启用 WebSocket 模式需要同时启用无障碍树",
 
     "option.hint.window.size": "设置QQ窗口的宽高",
     "option.hint.model": "例如 Qwen/Qwen3-8B",

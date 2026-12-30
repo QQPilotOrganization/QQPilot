@@ -82,6 +82,8 @@ pub struct Settings {
     pub accessibility_fast_mode: bool,
     /// 将当前聊天名称追加到提示词结尾。
     pub accessibility_add_chat_name: bool,
+    /// WebSocket 监听端口（127.0.0.1）。
+    pub websocket_port: u16,
 }
 
 impl Default for Settings {
@@ -129,6 +131,7 @@ impl Default for Settings {
             accessibility_best_effort_usernames: true,
             accessibility_fast_mode: false,
             accessibility_add_chat_name: false,
+            websocket_port: 8765,
         }
     }
 }
@@ -231,6 +234,7 @@ impl Settings {
                 "accessibility_add_chat_name",
                 d.accessibility_add_chat_name,
             ),
+            websocket_port: get_u16("websocket_port", d.websocket_port).max(1),
         }
     }
 
@@ -259,7 +263,10 @@ impl Settings {
             ));
         }
 
-        let values: [(&str, String); 39] = [
+        // WebSocket 启用方式已改为 `server_url = websocket`；保存时清掉旧版本留下的开关。
+        ini.remove_key(SECTION, "websocket_mode");
+
+        let values: [(&str, String); 40] = [
             ("version", self.version.clone()),
             ("name", self.name.clone()),
             ("width", self.width.to_string()),
@@ -329,6 +336,7 @@ impl Settings {
                 "accessibility_add_chat_name",
                 bool_text(self.accessibility_add_chat_name),
             ),
+            ("websocket_port", self.websocket_port.to_string()),
         ];
         for (key, value) in values {
             ini.set(SECTION, key, Some(value));
@@ -523,6 +531,8 @@ mod tests {
         let dir = temp_dir("option3-config-accessibility-tree");
         let config = dir.join("config.ini");
         let system = dir.join("system.txt");
+        // 旧版本的独立 WebSocket 开关保存时应被清掉。
+        fs::write(&config, "[general]\nwebsocket_mode = true\n").unwrap();
 
         let mut settings = Settings::default();
         assert!(!settings.accessibility_tree);
@@ -530,14 +540,21 @@ mod tests {
         assert!(settings.accessibility_best_effort_usernames);
         assert!(!settings.accessibility_fast_mode);
         assert!(!settings.accessibility_add_chat_name);
+        assert_eq!(settings.websocket_port, 8765);
         settings.accessibility_tree = true;
         settings.accessibility_direct_action = false;
         settings.accessibility_best_effort_usernames = false;
         settings.accessibility_fast_mode = true;
         settings.accessibility_add_chat_name = true;
+        settings.server_url = "websocket".to_string();
+        settings.websocket_port = 9001;
         settings.save_to(&config, "系统提示", &system).unwrap();
 
         let written = fs::read_to_string(&config).unwrap();
+        assert!(
+            !written.contains("websocket_mode"),
+            "旧 websocket_mode 应被移除:\n{written}"
+        );
         assert!(
             written.contains("accessibility_tree = true"),
             "accessibility_tree 没写进去:\n{written}"
@@ -558,6 +575,14 @@ mod tests {
             written.contains("accessibility_add_chat_name = true"),
             "accessibility_add_chat_name 没写进去:\n{written}"
         );
+        assert!(
+            written.contains("server_url = websocket"),
+            "server_url = websocket 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("websocket_port = 9001"),
+            "websocket_port 没写进去:\n{written}"
+        );
 
         let reloaded = Settings::load_from(&config);
         assert!(reloaded.accessibility_tree);
@@ -565,6 +590,8 @@ mod tests {
         assert!(!reloaded.accessibility_best_effort_usernames);
         assert!(reloaded.accessibility_fast_mode);
         assert!(reloaded.accessibility_add_chat_name);
+        assert_eq!(reloaded.server_url, "websocket");
+        assert_eq!(reloaded.websocket_port, 9001);
     }
 
     /// 随机点击偏移的三项设置：默认值、写盘、再读回都要对得上。

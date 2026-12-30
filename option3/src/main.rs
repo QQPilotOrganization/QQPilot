@@ -218,8 +218,8 @@ pub struct SettingsApp {
     #[nwg_control(parent: tab_model, text: localization::text("option.server"), size: (90, 22), position: (14, 198))]
     label_server: nwg::Label,
 
-    #[nwg_control(parent: tab_model, size: (120, 90), position: (110, 192), flags: "VISIBLE|TAB_STOP",
-                  collection: vec!["ollama".to_string(), localization::text("option.server.builtin").to_string(), localization::text("option.server.custom").to_string()])]
+    #[nwg_control(parent: tab_model, size: (120, 126), position: (110, 192), flags: "VISIBLE|TAB_STOP",
+                  collection: vec!["ollama".to_string(), localization::text("option.server.builtin").to_string(), localization::text("option.server.custom").to_string(), localization::text("option.server.websocket").to_string()])]
     #[nwg_events(OnComboxBoxSelection: [SettingsApp::on_server_changed])]
     server_name: nwg::ComboBox<String>,
 
@@ -229,6 +229,12 @@ pub struct SettingsApp {
 
     #[nwg_control(parent: tab_model, text: localization::text("option.hint.server"), size: (262, 16), position: (238, 224), font: Some(&data.font_hint))]
     hint_server: nwg::Label,
+
+    #[nwg_control(parent: tab_model, text: localization::text("option.accessibility.websocket_port"), size: (150, 22), position: (14, 258))]
+    label_websocket_port: nwg::Label,
+
+    #[nwg_control(parent: tab_model, size: (80, 26), position: (170, 256), flags: "VISIBLE|TAB_STOP|NUMBER")]
+    websocket_port: nwg::TextInput,
 
     // ================= 图片与消息 =================
     #[nwg_control(parent: tab_media, text: localization::text("option.max.image.count"), size: (100, 22), position: (14, 18))]
@@ -389,7 +395,7 @@ pub struct SettingsApp {
     #[nwg_control(parent: tab_accessibility, text: localization::text("option.accessibility.add_chat_name"), size: (600, 24), position: (14, 138), flags: "VISIBLE|TAB_STOP")]
     accessibility_add_chat_name: nwg::CheckBox,
 
-    #[nwg_control(parent: tab_accessibility, text: localization::text("option.hint.accessibility.tree"), size: (PAGE_W, 64), position: (14, 172), font: Some(&data.font_hint))]
+    #[nwg_control(parent: tab_accessibility, text: localization::text("option.hint.accessibility.tree"), size: (PAGE_W, 80), position: (14, 168), font: Some(&data.font_hint))]
     hint_accessibility_tree: nwg::Label,
 }
 
@@ -519,6 +525,8 @@ impl SettingsApp {
         self.server_name.set_selection(Some(server_index));
         self.server_url.set_text(&settings.server_url);
         self.set_server_url_enabled(server_index == CUSTOM_SERVER_INDEX);
+        self.websocket_port
+            .set_enabled(server_index == WEBSOCKET_SERVER_INDEX);
 
         // tab_times 只允许 7 或 8，其它值按 C# 的处理落到 8。
         self.tab_times
@@ -559,6 +567,8 @@ impl SettingsApp {
             .set_check_state(check_state(settings.accessibility_fast_mode));
         self.accessibility_add_chat_name
             .set_check_state(check_state(settings.accessibility_add_chat_name));
+        self.websocket_port
+            .set_text(&settings.websocket_port.to_string());
 
         self.api_key.set_readonly(settings.api_key_in_env);
     }
@@ -634,6 +644,7 @@ impl SettingsApp {
                 == nwg::CheckBoxState::Checked,
             accessibility_add_chat_name: self.accessibility_add_chat_name.check_state()
                 == nwg::CheckBoxState::Checked,
+            websocket_port: read(&self.websocket_port, Settings::default().websocket_port).max(1),
         };
 
         if let Err(e) = settings.save(&self.system_text.text()) {
@@ -696,12 +707,32 @@ impl SettingsApp {
             Some(0) => {
                 self.server_url.set_text("ollama");
                 self.set_server_url_enabled(false);
+                self.websocket_port.set_enabled(false);
             }
             Some(1) => {
                 self.server_url.set_text("builtin");
                 self.set_server_url_enabled(false);
+                self.websocket_port.set_enabled(false);
             }
-            _ => self.set_server_url_enabled(true),
+            Some(2) => {
+                if matches!(
+                    self.server_url.text().to_lowercase().as_str(),
+                    "ollama" | "builtin" | "websocket"
+                ) {
+                    self.server_url.set_text("");
+                }
+                self.set_server_url_enabled(true);
+                self.websocket_port.set_enabled(false);
+            }
+            Some(3) => {
+                self.server_url.set_text("websocket");
+                self.set_server_url_enabled(false);
+                self.websocket_port.set_enabled(true);
+            }
+            _ => {
+                self.set_server_url_enabled(true);
+                self.websocket_port.set_enabled(false);
+            }
         }
     }
 
@@ -895,12 +926,14 @@ fn describe_failure(t: &impl Fn(&str) -> String, probe: &Probe, failure: &Failur
 
 /// 由下拉框选项推导出来的"自定义服务器"下标，对应 `ServerName.Items` 的第三项。
 const CUSTOM_SERVER_INDEX: usize = 2;
+const WEBSOCKET_SERVER_INDEX: usize = 3;
 
 /// 对应 `general["server_url"].ToLower() switch { "ollama" => 0, "builtin" => 1, _ => 2 }`。
 fn server_index(server_url: &str) -> usize {
     match server_url.to_lowercase().as_str() {
         "ollama" => 0,
         "builtin" => 1,
+        "websocket" => WEBSOCKET_SERVER_INDEX,
         _ => CUSTOM_SERVER_INDEX,
     }
 }
@@ -1045,6 +1078,8 @@ mod tests {
         assert_eq!(server_index("OLLAMA"), 0);
         assert_eq!(server_index("builtin"), 1);
         assert_eq!(server_index("BuiltIn"), 1);
+        assert_eq!(server_index("websocket"), WEBSOCKET_SERVER_INDEX);
+        assert_eq!(server_index("WebSocket"), WEBSOCKET_SERVER_INDEX);
         assert_eq!(
             server_index("http://192.168.1.100:8000/v1"),
             CUSTOM_SERVER_INDEX
