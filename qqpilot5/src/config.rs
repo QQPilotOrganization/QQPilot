@@ -121,6 +121,17 @@ pub struct Config {
 
     /// 解析LLM幻觉导致的结构化输出
     pub deserialized_structured_output_caused_by_illusions: bool,
+
+    /// 启用无障碍树模式：红点、复制按钮和自身昵称改从 UI Automation 树读取。
+    pub accessibility_tree: bool,
+    /// 无障碍模式下直接用 UIA 的 InvokePattern/ScrollItemPattern 触发元素，不用鼠标点击。
+    pub accessibility_direct_action: bool,
+    /// 无障碍模式下，框选时用真实用户名维护“消息文字 -> 用户名”对应表（尽力而为）。
+    pub accessibility_best_effort_usernames: bool,
+    /// 快速模式：不拖选复制，只从无障碍树读取文本消息。
+    pub accessibility_fast_mode: bool,
+    /// 将当前聊天名称追加到提示词结尾。
+    pub accessibility_add_chat_name: bool,
 }
 
 impl Default for Config {
@@ -165,6 +176,11 @@ impl Default for Config {
             upload_image_when_answer_is_none: true,
             send_log: false,
             deserialized_structured_output_caused_by_illusions: true,
+            accessibility_tree: false,
+            accessibility_direct_action: true,
+            accessibility_best_effort_usernames: true,
+            accessibility_fast_mode: false,
+            accessibility_add_chat_name: false,
         }
     }
 }
@@ -254,6 +270,27 @@ impl Config {
                 &ini,
                 "deserialized_structured_output_caused_by_illusions",
                 d.deserialized_structured_output_caused_by_illusions,
+            ),
+            accessibility_tree: get_bool(&ini, "accessibility_tree", d.accessibility_tree),
+            accessibility_direct_action: get_bool(
+                &ini,
+                "accessibility_direct_action",
+                d.accessibility_direct_action,
+            ),
+            accessibility_best_effort_usernames: get_bool(
+                &ini,
+                "accessibility_best_effort_usernames",
+                d.accessibility_best_effort_usernames,
+            ),
+            accessibility_fast_mode: get_bool(
+                &ini,
+                "accessibility_fast_mode",
+                d.accessibility_fast_mode,
+            ),
+            accessibility_add_chat_name: get_bool(
+                &ini,
+                "accessibility_add_chat_name",
+                d.accessibility_add_chat_name,
             ),
         }
     }
@@ -496,6 +533,29 @@ mod tests {
             "[general]\ndeserialized_structured_output_caused_by_illusions = false\n",
         );
         assert!(!Config::load(&path).deserialized_structured_output_caused_by_illusions);
+    }
+
+    #[test]
+    fn accessibility_tree_defaults_off_and_can_be_enabled() {
+        let default = Config::default();
+        assert!(!default.accessibility_tree);
+        assert!(default.accessibility_direct_action);
+        assert!(default.accessibility_best_effort_usernames);
+        assert!(!default.accessibility_fast_mode);
+        assert!(!default.accessibility_add_chat_name);
+
+        let path = write_temp(
+            "qqpilot5-config-accessibility-tree.ini",
+            "[general]\naccessibility_tree = true\naccessibility_direct_action = false\n\
+             accessibility_best_effort_usernames = false\naccessibility_fast_mode = true\n\
+             accessibility_add_chat_name = true\n",
+        );
+        let config = Config::load(&path);
+        assert!(config.accessibility_tree);
+        assert!(!config.accessibility_direct_action);
+        assert!(!config.accessibility_best_effort_usernames);
+        assert!(config.accessibility_fast_mode);
+        assert!(config.accessibility_add_chat_name);
     }
 
     #[test]

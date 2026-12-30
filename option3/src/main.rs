@@ -127,6 +127,9 @@ pub struct SettingsApp {
     #[nwg_control(parent: tabs, text: localization::text("option.group.auto"))]
     tab_auto: nwg::Tab,
 
+    #[nwg_control(parent: tabs, text: localization::text("option.group.accessibility"))]
+    tab_accessibility: nwg::Tab,
+
     // ================= 基本 =================
     #[nwg_control(parent: tab_basic, text: localization::text("option.user.name"), size: (90, 22), position: (14, 18))]
     label_user_name: nwg::Label,
@@ -369,6 +372,25 @@ pub struct SettingsApp {
 
     #[nwg_control(parent: tab_auto, text: localization::text("option.hint.remote"), size: (PAGE_W, 12), position: (14, 112), font: Some(&data.font_hint))]
     hint_remote: nwg::Label,
+
+    // ================= 无障碍 =================
+    #[nwg_control(parent: tab_accessibility, text: localization::text("option.accessibility.tree"), size: (300, 24), position: (14, 18), flags: "VISIBLE|TAB_STOP")]
+    accessibility_tree: nwg::CheckBox,
+
+    #[nwg_control(parent: tab_accessibility, text: localization::text("option.accessibility.direct_action"), size: (600, 24), position: (14, 48), flags: "VISIBLE|TAB_STOP")]
+    accessibility_direct_action: nwg::CheckBox,
+
+    #[nwg_control(parent: tab_accessibility, text: localization::text("option.accessibility.best_effort_usernames"), size: (600, 24), position: (14, 78), flags: "VISIBLE|TAB_STOP")]
+    accessibility_best_effort_usernames: nwg::CheckBox,
+
+    #[nwg_control(parent: tab_accessibility, text: localization::text("option.accessibility.fast_mode"), size: (600, 24), position: (14, 108), flags: "VISIBLE|TAB_STOP")]
+    accessibility_fast_mode: nwg::CheckBox,
+
+    #[nwg_control(parent: tab_accessibility, text: localization::text("option.accessibility.add_chat_name"), size: (600, 24), position: (14, 138), flags: "VISIBLE|TAB_STOP")]
+    accessibility_add_chat_name: nwg::CheckBox,
+
+    #[nwg_control(parent: tab_accessibility, text: localization::text("option.hint.accessibility.tree"), size: (PAGE_W, 64), position: (14, 172), font: Some(&data.font_hint))]
+    hint_accessibility_tree: nwg::Label,
 }
 
 impl SettingsApp {
@@ -527,6 +549,16 @@ impl SettingsApp {
             .set_check_state(check_state(settings.upload_image_when_answer_is_none));
         self.send_log
             .set_check_state(check_state(settings.send_log));
+        self.accessibility_tree
+            .set_check_state(check_state(settings.accessibility_tree));
+        self.accessibility_direct_action
+            .set_check_state(check_state(settings.accessibility_direct_action));
+        self.accessibility_best_effort_usernames
+            .set_check_state(check_state(settings.accessibility_best_effort_usernames));
+        self.accessibility_fast_mode
+            .set_check_state(check_state(settings.accessibility_fast_mode));
+        self.accessibility_add_chat_name
+            .set_check_state(check_state(settings.accessibility_add_chat_name));
 
         self.api_key.set_readonly(settings.api_key_in_env);
     }
@@ -589,6 +621,18 @@ impl SettingsApp {
             send_log: self.send_log.check_state() == nwg::CheckBoxState::Checked,
             deserialized_structured_output_caused_by_illusions: self.hallucination_guard
                 .check_state()
+                == nwg::CheckBoxState::Checked,
+            accessibility_tree: self.accessibility_tree.check_state()
+                == nwg::CheckBoxState::Checked,
+            accessibility_direct_action: self.accessibility_direct_action.check_state()
+                == nwg::CheckBoxState::Checked,
+            accessibility_best_effort_usernames: self
+                .accessibility_best_effort_usernames
+                .check_state()
+                == nwg::CheckBoxState::Checked,
+            accessibility_fast_mode: self.accessibility_fast_mode.check_state()
+                == nwg::CheckBoxState::Checked,
+            accessibility_add_chat_name: self.accessibility_add_chat_name.check_state()
                 == nwg::CheckBoxState::Checked,
         };
 

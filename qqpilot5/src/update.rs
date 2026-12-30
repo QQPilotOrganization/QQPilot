@@ -37,7 +37,7 @@ pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const IDLE_CHECK_SECS: u64 = 7200;
 
 /// 启动后第一次检查的等待时间（秒）。只看空闲累计，所以程序刚起来不会立刻发请求。
-pub const FIRST_CHECK_SECS: u64 = 300;
+pub const FIRST_CHECK_SECS: u64 = 30;
 
 /// 检查更新的超时。和模型请求的 `remote_server_timeout` 分开：
 /// 这里只是问一下 GitHub，不该跟着模型配置拖几分钟。

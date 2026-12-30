@@ -72,6 +72,16 @@ pub struct Settings {
     pub send_log: bool,
     /// 解析 LLM 幻觉导致的结构化输出（只取 `[content]` 段）。
     pub deserialized_structured_output_caused_by_illusions: bool,
+    /// 启用无障碍树模式。
+    pub accessibility_tree: bool,
+    /// 无障碍模式下直接用 UIA 触发元素，不用鼠标点击。
+    pub accessibility_direct_action: bool,
+    /// 框选时用真实用户名维护“文字 -> 用户名”对应表（尽力而为）。
+    pub accessibility_best_effort_usernames: bool,
+    /// 快速模式：只从无障碍树读取文本消息。
+    pub accessibility_fast_mode: bool,
+    /// 将当前聊天名称追加到提示词结尾。
+    pub accessibility_add_chat_name: bool,
 }
 
 impl Default for Settings {
@@ -114,6 +124,11 @@ impl Default for Settings {
             upload_image_when_answer_is_none: true,
             send_log: false,
             deserialized_structured_output_caused_by_illusions: true,
+            accessibility_tree: false,
+            accessibility_direct_action: true,
+            accessibility_best_effort_usernames: true,
+            accessibility_fast_mode: false,
+            accessibility_add_chat_name: false,
         }
     }
 }
@@ -199,6 +214,23 @@ impl Settings {
                 "deserialized_structured_output_caused_by_illusions",
                 d.deserialized_structured_output_caused_by_illusions,
             ),
+            accessibility_tree: get_bool("accessibility_tree", d.accessibility_tree),
+            accessibility_direct_action: get_bool(
+                "accessibility_direct_action",
+                d.accessibility_direct_action,
+            ),
+            accessibility_best_effort_usernames: get_bool(
+                "accessibility_best_effort_usernames",
+                d.accessibility_best_effort_usernames,
+            ),
+            accessibility_fast_mode: get_bool(
+                "accessibility_fast_mode",
+                d.accessibility_fast_mode,
+            ),
+            accessibility_add_chat_name: get_bool(
+                "accessibility_add_chat_name",
+                d.accessibility_add_chat_name,
+            ),
         }
     }
 
@@ -227,7 +259,7 @@ impl Settings {
             ));
         }
 
-        let values: [(&str, String); 34] = [
+        let values: [(&str, String); 39] = [
             ("version", self.version.clone()),
             ("name", self.name.clone()),
             ("width", self.width.to_string()),
@@ -279,6 +311,23 @@ impl Settings {
             (
                 "deserialized_structured_output_caused_by_illusions",
                 bool_text(self.deserialized_structured_output_caused_by_illusions),
+            ),
+            ("accessibility_tree", bool_text(self.accessibility_tree)),
+            (
+                "accessibility_direct_action",
+                bool_text(self.accessibility_direct_action),
+            ),
+            (
+                "accessibility_best_effort_usernames",
+                bool_text(self.accessibility_best_effort_usernames),
+            ),
+            (
+                "accessibility_fast_mode",
+                bool_text(self.accessibility_fast_mode),
+            ),
+            (
+                "accessibility_add_chat_name",
+                bool_text(self.accessibility_add_chat_name),
             ),
         ];
         for (key, value) in values {
@@ -467,6 +516,55 @@ mod tests {
 
         let reloaded = Settings::load_from(&config);
         assert!(!reloaded.deserialized_structured_output_caused_by_illusions);
+    }
+
+    #[test]
+    fn accessibility_tree_round_trip() {
+        let dir = temp_dir("option3-config-accessibility-tree");
+        let config = dir.join("config.ini");
+        let system = dir.join("system.txt");
+
+        let mut settings = Settings::default();
+        assert!(!settings.accessibility_tree);
+        assert!(settings.accessibility_direct_action);
+        assert!(settings.accessibility_best_effort_usernames);
+        assert!(!settings.accessibility_fast_mode);
+        assert!(!settings.accessibility_add_chat_name);
+        settings.accessibility_tree = true;
+        settings.accessibility_direct_action = false;
+        settings.accessibility_best_effort_usernames = false;
+        settings.accessibility_fast_mode = true;
+        settings.accessibility_add_chat_name = true;
+        settings.save_to(&config, "系统提示", &system).unwrap();
+
+        let written = fs::read_to_string(&config).unwrap();
+        assert!(
+            written.contains("accessibility_tree = true"),
+            "accessibility_tree 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("accessibility_direct_action = false"),
+            "accessibility_direct_action 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("accessibility_best_effort_usernames = false"),
+            "accessibility_best_effort_usernames 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("accessibility_fast_mode = true"),
+            "accessibility_fast_mode 没写进去:\n{written}"
+        );
+        assert!(
+            written.contains("accessibility_add_chat_name = true"),
+            "accessibility_add_chat_name 没写进去:\n{written}"
+        );
+
+        let reloaded = Settings::load_from(&config);
+        assert!(reloaded.accessibility_tree);
+        assert!(!reloaded.accessibility_direct_action);
+        assert!(!reloaded.accessibility_best_effort_usernames);
+        assert!(reloaded.accessibility_fast_mode);
+        assert!(reloaded.accessibility_add_chat_name);
     }
 
     /// 随机点击偏移的三项设置：默认值、写盘、再读回都要对得上。

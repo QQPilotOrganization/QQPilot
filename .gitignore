@@ -405,3 +405,4 @@ VisionQQ_C/RapidOCR-Json-Dll/onnxruntime-static/*
 *.bundle
 blackTest/*.png
 
+@AutomationLog.txt

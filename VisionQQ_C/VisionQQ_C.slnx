@@ -67,4 +67,8 @@
     <Platform Solution="Debug|ARM64" Project="x64" />
     <Platform Solution="release2|ARM64" Project="x64" />
   </Project>
+  <Project Path="xAccessable/xAccessable.vcxproj" Id="49bbfb21-7d6d-40a1-a4d6-54cc85cca816">
+    <BuildType Solution="release2|*" Project="Release" />
+    <Platform Solution="*|ARM64" Project="x64" />
+  </Project>
 </Solution>

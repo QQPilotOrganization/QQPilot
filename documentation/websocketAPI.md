@@ -1,33 +1,34 @@
 ##  QQPilot Websocket API
-**Websocket API目前不可用 : 实现方案有重大缺陷。**
+
 QQPilot提供一个websocket服务器等待连接。
 
-获取聊天标识符
+获取所有聊天名称
 
 
 发送
 ```json
 {
-    "operation":"GetChatIdentifier"
+    "operation":"GetChatNames"
 }
 ```
 获得
 ```json
 {
-    "identifier":["112341234345345","24345366"]
+    "chatNames":["112341234345345","24345366"]
 }
 ```
-聊天标识符不是群聊名称。但是和群聊名称一样用来区分群聊。
+
 
 收取消息
 QQPilot发送
 ```json
 {
     "operation":"NewMessage",
-    "identifier":"112341234345345",
+    "chatName":"112341234345345",
     "messages":[{
         "time":"2026-07-12T10:54:54.1300132+08:00",
         "name":"（用户名）",
+        "realName":"(真实用户名，开启尽所能提供聊天内的用户名功能后才可用，否则name字段永远为realName字段值)"
         "content":"你好",
         "ownByMySelf":false,
         "image":["一般是base64"]  
@@ -50,6 +51,7 @@ QQPilot发送
         "files": ["data:text/plain;base64,AAAA"]
     }...]
 }
+朝原本无障碍树中不可点击的聊天中发消息时，程序会在聊天列表处自动向下滚动，发送完成消息后，自动再次滚动至顶端。
 返回
 ```json
 {
@@ -57,10 +59,10 @@ QQPilot发送
 }
 ```
 
-获取消息
+从一个聊天中获取消息
 ```json
 {
-    "operation":"GetMessage",
+    "operation":"GetMessages",
     "identifier":"112341234345345",
 }
 ```
@@ -75,7 +77,9 @@ QQPilot发送
         "files": ["data:text/plain;base64,AAAA"]
     }...]
 }
+QQPilot不做去重。
 ```
+
 出错了
 ```json
 {
