@@ -219,5 +219,11 @@
     "imageimport.error.folder.missing": "文件夹不存在",
     "imageimport.pick.title": "请选择",
     "imageimport.summary": "成功复制：{0}张，失败：{1}张，总共：{2}张",
-    "option.reset.key": "将会重置配置文件中的API Key,是否确认?"
+    "option.reset.key": "将会重置配置文件中的API Key,是否确认?",
+    "info.ws.launch": "WebSocket 服务器已启动",
+    "info.ws.push.message": "WebSocket 推送",
+    "error.ws.accept": "WebSocket accept 失败",
+    "info.ws.connected": "WebSocket 客户端已连接",
+    "info.ws.disconnected": "WebSocket 客户端已断开",
+    "warn.ws.remote": "你正在将无鉴权的websocket服务器绑定到0.0.0.0，这是非常危险的。不怀好意的用户可能会直接连接服务器，造成严重后果。"
 }
