@@ -384,10 +384,11 @@ pub(crate) fn collect_open_chat_messages(
 
 /// 对应原 `Program.GoBack`：退出当前会话。
 pub(crate) fn exit_chat(settings: &config::Config, layout: &Layout) {
-    if settings.accessibility_tree && go_back_accessibility() {
-        crate::sleep::ms_output((settings.sleep * 1000) as u64);
-        return;
-    }
+    // 存在问题：朝下滚动，第一个聊天名称会点击到预期外的位置，要先向上滚动回去，滚动多少不知道，所以停用。
+    // if settings.accessibility_tree && go_back_accessibility() {
+    //     crate::sleep::ms_output((settings.sleep * 1000) as u64);
+    //     return;
+    // }
     let mut count = 0;
     loop {
         gui_operation::click(
@@ -433,6 +434,7 @@ pub(crate) fn exit_chat(settings: &config::Config, layout: &Layout) {
     crate::sleep::ms_output((settings.sleep * 1000) as u64);
 }
 
+#[allow(dead_code)]
 fn go_back_accessibility() -> bool {
     match accessibility::in_conversation() {
         Ok(true) => {}

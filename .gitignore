@@ -406,3 +406,4 @@ VisionQQ_C/RapidOCR-Json-Dll/onnxruntime-static/*
 blackTest/*.png
 
 @AutomationLog.txt
+runTranslateServer.lnk

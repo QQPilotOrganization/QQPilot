@@ -310,7 +310,12 @@ mod tests {
     "imageimport.error.folder.missing": "文件夹不存在",
     "imageimport.pick.title": "请选择",
     "imageimport.summary": "成功复制：{0}张，失败：{1}张，总共：{2}张",
-    "option.reset.key":"将会重置配置文件中的API Key,是否确认?"
+    "option.reset.key":"将会重置配置文件中的API Key,是否确认?",
+    "info.ws.launch":"WebSocket 服务器已启动",
+    "info.ws.push.message":"WebSocket 推送",
+    "error.ws.accept":"WebSocket accept 失败",
+    "info.ws.connected":"WebSocket 客户端已连接",
+    "info.ws.disconnected":"WebSocket 客户端已断开"
 }"#,
         )
         .expect("不是合法的json");
