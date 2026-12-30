@@ -33,6 +33,8 @@
 
 [各配置项用法](documentation/options.md)
 
+[WebSocket](documentation/websocketAPI.md)
+
 [配置要求](documentation/requirements.md)
 
 [工作原理](documentation/工作原理.md)
