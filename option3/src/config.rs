@@ -126,11 +126,11 @@ impl Default for Settings {
             upload_image_when_answer_is_none: true,
             send_log: false,
             deserialized_structured_output_caused_by_illusions: true,
-            accessibility_tree: false,
+            accessibility_tree: true,
             accessibility_direct_action: true,
-            accessibility_best_effort_usernames: true,
+            accessibility_best_effort_usernames: false,
             accessibility_fast_mode: false,
-            accessibility_add_chat_name: false,
+            accessibility_add_chat_name: true,
             websocket_port: 8765,
         }
     }

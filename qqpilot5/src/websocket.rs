@@ -28,10 +28,10 @@ use base64::Engine;
 use serde_json::{Value, json};
 use tungstenite::{Message, accept};
 
-use crate::{accessibility, localization};
 use crate::chat_actions::{self, Layout};
 use crate::config::Config;
-use crate::log;
+use crate::log::{self, Color};
+use crate::{accessibility, localization};
 
 struct Clients {
     senders: Mutex<HashMap<u64, Sender<String>>>,
@@ -102,8 +102,8 @@ fn client_loop(mut stream: TcpStream, requests: Sender<WsRequest>, clients: Arc<
 
     let (out_tx, out_rx) = mpsc::channel::<String>();
     clients.add(id, out_tx.clone());
-    let translate=localization::load();
-    log::print(localization::get(&translate,"info.ws.connected"));
+    let translate = localization::load();
+    log::print(localization::get(&translate, "info.ws.connected"));
     loop {
         loop {
             match out_rx.try_recv() {
@@ -169,7 +169,7 @@ fn client_loop(mut stream: TcpStream, requests: Sender<WsRequest>, clients: Arc<
         thread::sleep(Duration::from_millis(10));
     }
     clients.remove(id);
-    log::print(localization::get(&translate,"info.ws.disconnected"));
+    log::print(localization::get(&translate, "info.ws.disconnected"));
 }
 
 /// 启动 WebSocket 服务器并进入主循环（阻塞直到 Ctrl+C）。
@@ -178,9 +178,31 @@ pub(crate) fn websocket_mode_main(
     layout: &Layout,
     translate: &Value,
 ) -> Result<(), String> {
+    let args = std::env::args();
+    let mut use_remote_port = false;
+    for arg in args.skip(1) {
+        if arg == "--remote" {
+            use_remote_port = true;
+
+            log::set_color(Color::Red);
+            log::print("======================================================");
+            log::print("");
+            // log::set_color(Color::Yellow);
+            log::warn(localization::get(translate, "warn.ws.remote"));
+            log::print("");
+            log::set_color(Color::Red);
+            log::print("======================================================");
+    
+        }
+    }
+    let selected_host = if use_remote_port {
+        "0.0.0.0"
+    } else {
+        "127.0.0.1"
+    };
     let port = settings.websocket_port;
-    let listener = TcpListener::bind(("127.0.0.1", port))
-        .map_err(|error| format!("绑定 127.0.0.1:{port} 失败: {error}"))?;
+    let listener = TcpListener::bind((selected_host, port))
+        .map_err(|error| format!("绑定 {selected_host}:{port} 失败: {error}"))?;
     let clients = Arc::new(Clients::new());
     let (request_tx, request_rx) = mpsc::channel::<WsRequest>();
 
@@ -196,16 +218,22 @@ pub(crate) fn websocket_mode_main(
                         thread::spawn(move || client_loop(stream, request_tx, clients));
                     }
                     Err(error) => {
-                        let translate2=localization::load();
-                        log::error(format!("{}: {error}",localization::get(&translate2, "error.ws.accept")));
+                        let translate2 = localization::load();
+                        log::error(format!(
+                            "{}: {error}",
+                            localization::get(&translate2, "error.ws.accept")
+                        ));
                         thread::sleep(Duration::from_millis(200));
                     }
                 }
             }
         });
     }
-    
-    log::print(format!("{}: ws://127.0.0.1:{port}",localization::get(translate, "info.ws.launch")));
+
+    log::print(format!(
+        "{}: ws://{selected_host}:{port}",
+        localization::get(translate, "info.ws.launch")
+    ));
     let mut own_name = settings.name.clone();
     let mut last_idle_scan = Instant::now() - Duration::from_secs(10);
 
@@ -279,7 +307,8 @@ pub(crate) fn websocket_mode_main(
                 });
                 clients.broadcast(&payload.to_string());
                 log::print(format!(
-                    "{} {chat_name}: {}",localization::get(translate, "info.ws.push.message"),
+                    "{} {chat_name}: {}",
+                    localization::get(translate, "info.ws.push.message"),
                     messages.len()
                 ));
             }
