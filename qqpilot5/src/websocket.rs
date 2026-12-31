@@ -18,7 +18,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -33,26 +33,31 @@ use crate::config::Config;
 use crate::log::{self, Color};
 use crate::{accessibility, localization};
 
+struct Client {
+    sender: Sender<String>,
+    authorized: Arc<AtomicBool>,
+}
+
 struct Clients {
-    senders: Mutex<HashMap<u64, Sender<String>>>,
+    clients: Mutex<HashMap<u64, Client>>,
 }
 
 impl Clients {
     fn new() -> Self {
         Self {
-            senders: Mutex::new(HashMap::new()),
+            clients: Mutex::new(HashMap::new()),
         }
     }
 
-    fn add(&self, id: u64, sender: Sender<String>) {
-        self.senders
+    fn add(&self, id: u64, sender: Sender<String>, authorized: Arc<AtomicBool>) {
+        self.clients
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(id, sender);
+            .insert(id, Client { sender, authorized });
     }
 
     fn remove(&self, id: u64) {
-        self.senders
+        self.clients
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&id);
@@ -60,11 +65,12 @@ impl Clients {
 
     fn broadcast(&self, text: &str) {
         let senders: Vec<Sender<String>> = self
-            .senders
+            .clients
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .values()
-            .cloned()
+            .filter(|client| client.authorized.load(Ordering::Relaxed))
+            .map(|client| client.sender.clone())
             .collect();
         for sender in senders {
             let _ = sender.send(text.to_string());
@@ -81,7 +87,16 @@ fn error_value(why: impl Into<String>) -> Value {
     json!({ "ok": false, "why": why.into() })
 }
 
-fn client_loop(mut stream: TcpStream, requests: Sender<WsRequest>, clients: Arc<Clients>) {
+fn is_authorized(payload: &Value, expected: &str) -> bool {
+    expected.is_empty() || payload.get("authorization").and_then(Value::as_str) == Some(expected)
+}
+
+fn client_loop(
+    mut stream: TcpStream,
+    requests: Sender<WsRequest>,
+    clients: Arc<Clients>,
+    settings: &'static Config,
+) {
     static NEXT_CLIENT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
     let mut ws = match accept(&mut stream) {
@@ -100,8 +115,10 @@ fn client_loop(mut stream: TcpStream, requests: Sender<WsRequest>, clients: Arc<
         log::debug(format!("设置 WebSocket 读超时失败: {error}"));
     }
 
+    let requires_auth = !settings.api_key.is_empty();
+    let authorized = Arc::new(AtomicBool::new(!requires_auth));
     let (out_tx, out_rx) = mpsc::channel::<String>();
-    clients.add(id, out_tx.clone());
+    clients.add(id, out_tx.clone(), authorized.clone());
     let translate = localization::load();
     log::print(localization::get(&translate, "info.ws.connected"));
     loop {
@@ -123,14 +140,24 @@ fn client_loop(mut stream: TcpStream, requests: Sender<WsRequest>, clients: Arc<
 
         match ws.read() {
             Ok(Message::Text(text)) => {
+                let was_authorized = authorized.load(Ordering::Relaxed);
                 let payload: Value = match serde_json::from_str(text.as_str()) {
                     Ok(value) => value,
                     Err(error) => {
-                        let _ =
-                            out_tx.send(error_value(format!("无效的 JSON: {error}")).to_string());
+                        let why = if requires_auth && !was_authorized {
+                            "未验证".to_string()
+                        } else {
+                            format!("无效的 JSON: {error}")
+                        };
+                        let _ = out_tx.send(error_value(why).to_string());
                         continue;
                     }
                 };
+                if !is_authorized(&payload, &settings.api_key) {
+                    let _ = out_tx.send(error_value("未验证").to_string());
+                    continue;
+                }
+                authorized.store(true, Ordering::Relaxed);
                 let operation = payload
                     .get("operation")
                     .and_then(Value::as_str)
@@ -181,7 +208,7 @@ pub(crate) fn websocket_mode_main(
     let args = std::env::args();
     let mut use_remote_port = false;
     for arg in args.skip(1) {
-        if arg == "--remote" {
+        if arg == "--remote" && settings.api_key != "" {
             use_remote_port = true;
 
             log::set_color(Color::Red);
@@ -192,7 +219,6 @@ pub(crate) fn websocket_mode_main(
             log::print("");
             log::set_color(Color::Red);
             log::print("======================================================");
-    
         }
     }
     let selected_host = if use_remote_port {
@@ -215,7 +241,7 @@ pub(crate) fn websocket_mode_main(
                     Ok(stream) => {
                         let request_tx = request_tx.clone();
                         let clients = clients.clone();
-                        thread::spawn(move || client_loop(stream, request_tx, clients));
+                        thread::spawn(move || client_loop(stream, request_tx, clients, settings));
                     }
                     Err(error) => {
                         let translate2 = localization::load();
@@ -302,6 +328,7 @@ pub(crate) fn websocket_mode_main(
             Ok(messages) if !messages.is_empty() => {
                 let payload = json!({
                     "operation": "NewMessage",
+                    "authorization": settings.api_key,
                     "chatName": chat_name,
                     "messages": new_message_values(&messages),
                 });
@@ -627,6 +654,99 @@ mod tests {
         );
         assert_eq!(extension_for("audio", Some("audio/mpeg"), b""), "mp3");
         assert_eq!(extension_for("file", Some("application/json"), b""), "json");
+    }
+
+    #[test]
+    fn authorization_requires_matching_key_when_configured() {
+        let payload = json!({"operation":"GetChatNames", "authorization":"secret"});
+        assert!(is_authorized(&payload, "secret"));
+        assert!(!is_authorized(&payload, "wrong"));
+        assert!(!is_authorized(
+            &json!({"operation":"GetChatNames"}),
+            "secret"
+        ));
+        assert!(is_authorized(&json!({"operation":"GetChatNames"}), ""));
+    }
+
+    #[test]
+    fn auth_rejects_messages_until_authorized() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut settings = Config::default();
+        settings.api_key = "test-secret".to_string();
+        let settings: &'static Config = Box::leak(Box::new(settings));
+        let clients = Arc::new(Clients::new());
+        let clients_for_test = clients.clone();
+        let (request_tx, request_rx) = mpsc::channel::<WsRequest>();
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            client_loop(stream, request_tx, clients, settings);
+        });
+        let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}")).unwrap();
+        thread::sleep(Duration::from_millis(100));
+
+        // 未鉴权的连接不应该收到主动推送。
+        clients_for_test.broadcast(
+            &json!({"operation":"NewMessage", "authorization":"test-secret", "chatName":"demo"})
+                .to_string(),
+        );
+        ws.send(Message::text("not json")).unwrap();
+        let message = ws.read().unwrap();
+        let value: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        assert_eq!(value["ok"], false);
+        assert_eq!(value["why"], "未验证");
+
+        ws.send(Message::text(
+            json!({"operation":"GetChatNames", "authorization":"wrong"}).to_string(),
+        ))
+        .unwrap();
+        let message = ws.read().unwrap();
+        let value: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        assert_eq!(value["why"], "未验证");
+
+        ws.send(Message::text(
+            json!({"operation":"GetChatNames", "authorization":"test-secret"}).to_string(),
+        ))
+        .unwrap();
+        let request = request_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("authorized request forwarded");
+        assert_eq!(request.payload["operation"], "GetChatNames");
+        request
+            .reply
+            .send(json!({"chatNames":["demo"]}).to_string())
+            .unwrap();
+        let message = ws.read().unwrap();
+        let value: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        assert_eq!(value["chatNames"][0], "demo");
+
+        // 已鉴权后才收到广播；后续每个请求仍要求正确的 authorization。
+        clients_for_test.broadcast(
+            &json!({"operation":"NewMessage", "authorization":"test-secret", "chatName":"demo"})
+                .to_string(),
+        );
+        let message = ws.read().unwrap();
+        let value: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        assert_eq!(value["operation"], "NewMessage");
+
+        ws.send(Message::text(
+            json!({"operation":"GetChatNames"}).to_string(),
+        ))
+        .unwrap();
+        let message = ws.read().unwrap();
+        let value: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        assert_eq!(value["why"], "未验证");
+
+        ws.send(Message::text(
+            json!({"operation":"NotAnOperation", "authorization":"test-secret"}).to_string(),
+        ))
+        .unwrap();
+        let message = ws.read().unwrap();
+        let value: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        assert!(value["why"].as_str().unwrap().contains("未知操作"));
+
+        drop(ws);
+        server.join().unwrap();
     }
 
     #[test]

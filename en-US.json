@@ -225,5 +225,5 @@
   "error.ws.accept": "WebSocket accept failed",
   "info.ws.connected": "WebSocket client is connected.",
   "info.ws.disconnected": "The WebSocket client has disconnected.",
-  "warn.ws.remote": "You are binding a unauthenticated WebSocket server to 0.0.0.0, which is very dangerous. Malicious users could connect directly to the server, resulting in serious consequences."
+  "warn.ws.remote": "You are binding the WebSocket server to 0.0.0.0, which is very dangerous. Make sure api_key is strong enough to avoid being guessed or leaked."
 }

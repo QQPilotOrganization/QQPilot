@@ -254,6 +254,7 @@ impl Config {
                 d.tab_after_match_template_failed,
             ),
             api_key_in_env,
+            //apikey在这里设置完成了,程序中大部分情况下不会用到api_key_in_env的选项
             api_key: if !api_key_in_env {
                 get_str(&ini, "api_key", &d.api_key)
             } else {

@@ -90,7 +90,7 @@ forceollamaapi = false
 ```powershell
 python selftest.py            # 76 项检查，覆盖三种模式 + Ollama + 媒体文件合法性
 python selftest.py --quick    # 只跑 mixed
-.\.venv\Scripts\python.exe ws_selftest.py   # WebSocket 客户端离线自检，10 项检查
+.\.venv\Scripts\python.exe ws_selftest.py   # WebSocket 客户端离线自检，14 项检查
 ```
 
 它会在随机端口起一个临时实例，检查：
@@ -105,7 +105,7 @@ python selftest.py --quick    # 只跑 mixed
 
 `ws_selftest.py` 不需要启动 QQPilot 或 QQ：它在本地随机端口起一个假 QQPilot WebSocket
 服务端，验证 `ws_check.py` 的请求形状、回复解析、等待回复期间先到的 `NewMessage`
-推送、`SendMessage` 的附件编码，以及 `listen`。WebSocket 客户端使用 `websockets`
+推送、`SendMessage` 的附件编码、`listen` 以及 `authorization` 鉴权。WebSocket 客户端使用 `websockets`
 （当前 `.venv` 已安装 17.4；新建环境时先 `pip install websockets`）。
 
 ## 测试 QQPilot 的 WebSocket 模式
@@ -136,11 +136,23 @@ accessibility_tree = true
 | `names` | `GetChatNames` | 打印聊天名称列表 |
 | `messages <聊天名>` | `GetMessages` | 打印聊天记录 |
 | `send <聊天名> [正文]` | `SendMessage` | 正文可省略；附件用 `--image` / `--audio` / `--file`，可重复 |
-| `listen [--seconds N]` | 无 | 只接收并打印 `NewMessage` 主动推送，`N=0` 时直到 Ctrl+C |
+| `listen [--seconds N]` | 先发 `GetChatNames` 鉴权 | 鉴权后接收并打印 `NewMessage` 主动推送，`N=0` 时直到 Ctrl+C |
 
 `send` 至少要有正文或一个附件才会发请求。图片按协议发裸 base64，音频和文件发
 data URL。等待 `GetMessages` / `SendMessage` 回复时如果先收到 `NewMessage` 推送，
 `ws_check.py` 会把推送打印出来再继续等回复；等待秒数用 `--timeout` 调整（默认 15）。
+
+如果 QQPilot 的 `config.ini` 设置了 `api_key`（或开启了 `api_key_in_env`），客户端请求需要
+带上同一个密钥：
+
+```powershell
+.\.venv\Scripts\python.exe ws_check.py --api-key "你的 api_key" names
+.\.venv\Scripts\python.exe ws_check.py --api-key "你的 api_key" listen
+```
+
+也可以设置环境变量 `QQPILOT_LLM_API_KEY`，`ws_check.py` 会自动作为 `--api-key` 的默认值。
+设置密钥后，连接要先发送一条鉴权通过的请求（`listen` 会自动发一条 `GetChatNames`）才会收到
+`NewMessage` 推送；密钥错误或缺失时返回 `{"ok":false,"why":"未验证"}`。
 
 ## 自己准备附件
 

@@ -225,5 +225,5 @@
     "error.ws.accept": "WebSocket accept 失败",
     "info.ws.connected": "WebSocket 客户端已连接",
     "info.ws.disconnected": "WebSocket 客户端已断开",
-    "warn.ws.remote": "你正在将无鉴权的websocket服务器绑定到0.0.0.0，这是非常危险的。不怀好意的用户可能会直接连接服务器，造成严重后果。"
+    "warn.ws.remote": "你正在将 WebSocket 服务器绑定到 0.0.0.0，这是非常危险的。请确保 api_key 足够强，避免被他人猜中或泄露。"
 }

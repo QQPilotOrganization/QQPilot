@@ -59,8 +59,9 @@ def check(ok: bool, name: str, detail: str = "") -> None:
 class FakeQQPilot:
     """最小的 QQPilot WebSocket 服务端，用来驱动 ws_check.Client。"""
 
-    def __init__(self, *, push_on_connect: bool = False) -> None:
+    def __init__(self, *, push_on_connect: bool = False, required_api_key: str = "") -> None:
         self.push_on_connect = push_on_connect
+        self.required_api_key = required_api_key
         self.received: list[dict] = []
         self.server = None
         self.thread: threading.Thread | None = None
@@ -76,7 +77,9 @@ class FakeQQPilot:
                 payload = json.loads(raw)
                 self.received.append(payload)
                 operation = payload.get("operation")
-                if operation == "GetChatNames":
+                if self.required_api_key and payload.get("authorization") != self.required_api_key:
+                    reply = {"ok": False, "why": "未验证"}
+                elif operation == "GetChatNames":
                     reply = {"chatNames": ["测试群", "文件传输助手"]}
                 elif operation == "GetMessages":
                     # 模拟“主动推送期间收到请求”：先推 NewMessage，再回请求结果。
@@ -221,6 +224,37 @@ def run_tests() -> None:
         )
     finally:
         fake_listen.stop()
+
+    fake_auth = FakeQQPilot(required_api_key="secret").start()
+    try:
+        with ws_check.Client(fake_auth.url, timeout=3) as client:
+            reply = client.request({"operation": "GetChatNames"})
+        check(
+            ws_check.is_error(reply) and reply.get("why") == "未验证",
+            "缺少 authorization 返回未验证",
+            repr(reply),
+        )
+        with ws_check.Client(fake_auth.url, timeout=3, api_key="wrong") as client:
+            reply = client.request({"operation": "GetChatNames"})
+        check(
+            ws_check.is_error(reply) and reply.get("why") == "未验证",
+            "错误的 authorization 返回未验证",
+            repr(reply),
+        )
+        with ws_check.Client(fake_auth.url, timeout=3, api_key="secret") as client:
+            reply = client.request({"operation": "GetChatNames"})
+        check(
+            reply == {"chatNames": ["测试群", "文件传输助手"]},
+            "正确的 authorization 通过鉴权",
+            repr(reply),
+        )
+        check(
+            fake_auth.received[-1].get("authorization") == "secret",
+            "客户端发送 authorization 字段",
+            repr(fake_auth.received[-1]),
+        )
+    finally:
+        fake_auth.stop()
 
 
 def main(argv: list[str]) -> int:

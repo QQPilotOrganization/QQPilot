@@ -10,6 +10,7 @@ QQPilot 在 ``server_url = websocket`` 时自己是 WebSocket 服务端；这个
     python ws_check.py messages 112341234345345
     python ws_check.py send 112341234345345 "你好" --image x64/test1.png
     python ws_check.py listen
+    python ws_check.py --api-key 你的api_key names
 
 ``send`` 的图片走协议里的裸 base64（``image``），音频/文件走 data URL
 （``audios`` / ``files``），和文档里的形状一致。
@@ -21,6 +22,7 @@ import argparse
 import base64
 import json
 import mimetypes
+import os
 import sys
 import time
 from pathlib import Path
@@ -109,10 +111,12 @@ class Client:
         url: str = DEFAULT_URL,
         timeout: float = DEFAULT_TIMEOUT,
         on_push: Callable[[Any], None] | None = None,
+        api_key: str = "",
     ) -> None:
         self.url = url
         self.timeout = timeout
         self.on_push = on_push or print_json
+        self.api_key = api_key
         self.websocket = None
         self._connection = None
 
@@ -162,6 +166,8 @@ class Client:
         """发送一个请求并返回第一条非推送消息，期间收到的推送交给 on_push。"""
         if self.websocket is None:
             raise RuntimeError("尚未连接")
+        if self.api_key:
+            payload = {**payload, "authorization": self.api_key}
         self.websocket.send(json.dumps(payload, ensure_ascii=False))
         deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
         while True:
@@ -193,6 +199,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         epilog=(
             "例子:\n"
             "  python ws_check.py names\n"
+            "  python ws_check.py --api-key 你的api_key names\n"
             "  python ws_check.py messages 112341234345345\n"
             "  python ws_check.py send 112341234345345 你好 --image x64/test1.png\n"
             "  python ws_check.py send 112341234345345 --file README.md\n"
@@ -201,6 +208,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--url", default=DEFAULT_URL, help=f"QQPilot WebSocket 地址（默认 {DEFAULT_URL}）")
+    parser.add_argument(
+        "--api-key",
+        default=os.environ.get("QQPILOT_LLM_API_KEY", ""),
+        help="服务器 api_key（也可以设置环境变量 QQPILOT_LLM_API_KEY）",
+    )
     parser.add_argument(
         "--timeout",
         type=float,
@@ -227,7 +239,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         if args.command == "listen":
-            with Client(args.url, args.timeout) as client:
+            with Client(args.url, args.timeout, api_key=args.api_key) as client:
+                # 设置 api_key 时，连接必须先通过一次带 authorization 的请求才会收到推送。
+                auth_reply = client.request({"operation": "GetChatNames"})
+                if is_error(auth_reply) and auth_reply.get("why") == "未验证":
+                    print_json(auth_reply)
+                    return 1
                 print(f"已连接 {args.url}，等待消息（Ctrl+C 退出）...", flush=True)
                 count = client.listen(args.seconds)
                 print(f"共收到 {count} 条消息", flush=True)
@@ -246,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
                 files=args.file,
             )
 
-        with Client(args.url, args.timeout) as client:
+        with Client(args.url, args.timeout, api_key=args.api_key) as client:
             response = client.request(payload)
             print_json(response)
         return 1 if is_error(response) else 0
