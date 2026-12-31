@@ -4,8 +4,6 @@
 //! 界面的动作；所有调用都应该在同一个线程（主线程）里进行：无障碍树的 COM
 //! 对象、鼠标键盘输入不能并发交错。
 
-use serde_json::Value;
-
 use crate::accessibility;
 use crate::chat_content::ChatContent;
 use crate::clipboard;
@@ -17,6 +15,7 @@ use crate::log;
 use crate::positions::{PointI, RectI};
 use crate::sleep;
 use crate::vision;
+use serde_json::Value;
 
 /// 按配置里的窗口尺寸换算出来的一组界面坐标。
 #[derive(Debug, Clone, Copy)]
@@ -32,6 +31,7 @@ pub(crate) struct Layout {
     pub copy_button_possible: RectI,
     pub record_audio_possible: RectI,
     pub recording_audio_possible: RectI,
+    pub upload_file_possible: RectI,
 }
 
 impl Layout {
@@ -83,6 +83,10 @@ impl Layout {
             ),
             recording_audio_possible: crate::positions::to_actual_size(
                 crate::positions::RECORDING_AUDIO_POSSIBLE_BBOX_RELATIVE_SIZE,
+                size,
+            ),
+            upload_file_possible: crate::positions::to_actual_size(
+                crate::positions::UPLOAD_FILE_POSSIBLE_BBOX_RELATIVE_SIZE,
                 size,
             ),
         }
@@ -501,6 +505,7 @@ pub(crate) fn send_current_chat(
         layout.upload_image_possible,
         layout.record_audio_possible,
         layout.recording_audio_possible,
+        layout.upload_file_possible,
         images,
         audios,
         files,

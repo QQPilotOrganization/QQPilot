@@ -58,11 +58,12 @@
   "warning.update.failed": "Update check failed: ",
   "error.update.parse": "Could not parse the release information",
   "error.download.failed": "Download failed",
-  "error.uploadfile.failed": "Uploading files with UploadFiles.exe failed",
+  "error.uploadfile.failed": "Failed to upload files",
   "error.uploadaudio.failed": "Uploading audio failed",
   "info.uploadgotmedia": "Upload the received media",
   "info.uploadgotaudio": "Upload the received audio",
-  "info.uploadgotfile": "Upload the received files",  "warning.image.notfound": "No images were found",
+  "info.uploadgotfile": "Upload the received files",
+  "warning.image.notfound": "No images were found",
   "warning.image.readfailed": "Failed to read the image",
   "error.image.badformat": "The image data format is incorrect.",
   "error.image.unknownmime": "Unable to identify the image MIME prefix",
@@ -218,5 +219,11 @@
   "imageimport.error.folder.missing": "The folder does not exist.",
   "imageimport.pick.title": "Please select",
   "imageimport.summary": "Successful copies: {0}, Failed copies: {1}, Total: {2}",
-  "option.reset.key": "The API Key in the configuration file will be reset. Are you sure?"
+  "option.reset.key": "The API Key in the configuration file will be reset. Are you sure?",
+  "info.ws.launch": "The WebSocket server has been started.",
+  "info.ws.push.message": "WebSocket push",
+  "error.ws.accept": "WebSocket accept failed",
+  "info.ws.connected": "WebSocket client is connected.",
+  "info.ws.disconnected": "The WebSocket client has disconnected.",
+  "warn.ws.remote": "You are binding a unauthenticated WebSocket server to 0.0.0.0, which is very dangerous. Malicious users could connect directly to the server, resulting in serious consequences."
 }

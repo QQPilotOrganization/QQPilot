@@ -545,26 +545,26 @@ mod tests {
     }
 
     #[test]
-    fn accessibility_tree_defaults_off_and_can_be_enabled() {
+    fn accessibility_tree_defaults_on_and_can_be_disabled() {
         let default = Config::default();
-        assert!(!default.accessibility_tree);
+        assert!(default.accessibility_tree);
         assert!(default.accessibility_direct_action);
-        assert!(default.accessibility_best_effort_usernames);
+        assert!(!default.accessibility_best_effort_usernames);
         assert!(!default.accessibility_fast_mode);
-        assert!(!default.accessibility_add_chat_name);
+        assert!(default.accessibility_add_chat_name);
 
         let path = write_temp(
             "qqpilot5-config-accessibility-tree.ini",
-            "[general]\naccessibility_tree = true\naccessibility_direct_action = false\n\
-             accessibility_best_effort_usernames = false\naccessibility_fast_mode = true\n\
-             accessibility_add_chat_name = true\n",
+            "[general]\naccessibility_tree = false\naccessibility_direct_action = false\n\
+             accessibility_best_effort_usernames = true\naccessibility_fast_mode = true\n\
+             accessibility_add_chat_name = false\n",
         );
         let config = Config::load(&path);
-        assert!(config.accessibility_tree);
+        assert!(!config.accessibility_tree);
         assert!(!config.accessibility_direct_action);
-        assert!(!config.accessibility_best_effort_usernames);
+        assert!(config.accessibility_best_effort_usernames);
         assert!(config.accessibility_fast_mode);
-        assert!(config.accessibility_add_chat_name);
+        assert!(!config.accessibility_add_chat_name);
     }
 
     #[test]

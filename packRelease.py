@@ -52,7 +52,6 @@ CPP_FILES = {
     "data/ScaleToINI.exe": "ScaleToINI.exe",
     "data/ScreenCapture.dll": "ScreenCapture.dll",
     "data/uploadFile.dll": "uploadFile.dll",
-    "data/UploadFiles.exe": "UploadFiles.exe",
     "data/uploadImage2.exe": "uploadImage2.exe",
     "data/Vision.dll": "Vision.dll",
 }
@@ -66,14 +65,14 @@ CPP_FALLBACKS = {
 
 # 发布包 data/ 里的资源文件（相对仓库根目录）
 DATA_FILES = {
-    "copy.png": "qqpilot5/copy.png",
-    "datasetTiny.json": "qqpilot5/datasetTiny.json",
-    "file.png": "qqpilot5/file.png",
-    "record.png": "qqpilot5/record.png",
-    "recording.png": "qqpilot5/recording.png",
+    "copy.png": "templates/copy.png",
+    "datasetTiny.json": "datasetTiny.json",
+    "file.png": "templates/file.png",
+    "record.png": "templates/record.png",
+    "recording.png": "templates/recording.png",
     "system.txt": "system.txt",
-    "tokencount.txt": "qqpilot5/tokencount.txt",
-    "uploadImage.png": "qqpilot5/uploadImage.png",
+    # "tokencount.txt": "qqpilot5/tokencount.txt",tokencount.txt由程序自动生成
+    "uploadImage.png": "templates/uploadImage.png",
     "zh-CN.json": "qqpilot5/zh-CN.json",
 }
 

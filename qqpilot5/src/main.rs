@@ -223,6 +223,8 @@ fn main() {
     let upload_image_possible = layout.upload_image_possible;
     let record_audio_possible = layout.record_audio_possible;
     let recording_audio_possible = layout.recording_audio_possible;
+    let upload_file_possible = layout.upload_file_possible;
+
     // SAFETY: 传入的是本文件里 'static 的合法处理函数。
     unsafe { SetConsoleCtrlHandler(Some(console_ctrl_handler), 1) };
 
@@ -385,6 +387,7 @@ fn main() {
                     upload_image_possible,
                     record_audio_possible,
                     recording_audio_possible,
+                    upload_file_possible,
                     &images_to_upload,
                     &audios_to_upload,
                     &files_to_upload,
@@ -426,6 +429,7 @@ fn main() {
             upload_image_possible,
             record_audio_possible,
             recording_audio_possible,
+            upload_file_possible,
             &images_to_upload,
             &audios_to_upload,
             &files_to_upload,
@@ -469,7 +473,6 @@ fn format_prompt_with_chat_name(system_prompt: &str, chat_name: &str) -> String 
 }
 
 /// 把模型回复里带的附件逐个上传并发送
-/// 文件使用外部exe:UplaodFiles
 /// 依次上传一轮回复带的所有附件：图片 → 文件 → 音频。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn upload_attachments(
@@ -478,6 +481,7 @@ pub(crate) fn upload_attachments(
     upload_image_possible: RectI,
     record_audio_possible: RectI,
     recording_audio_possible: RectI,
+    upload_file_possible: RectI,
     images: &[String],
     audios: &[String],
     files: &[String],
@@ -496,10 +500,10 @@ pub(crate) fn upload_attachments(
         sleep::ms(500);
     }
 
-    //文件（交给 UploadFiles.exe：它自己找"文件"按钮、填路径并回车发送）
+    // 文件（点“文件”按钮后由 uploadFile.dll 的 uploadSelectedFiles 填路径）
     if !files.is_empty() {
         log::print(localization::get(translate, "info.uploadgotfile"));
-        if !upload::upload_files_by_exe(files) {
+        if !upload::upload_files(files, upload_file_possible) {
             log::warn(localization::get(translate, "error.uploadfile.failed"));
         }
         sleep::ms(500);
@@ -532,22 +536,49 @@ pub(crate) fn upload_audios(
     recording_audio_possible: RectI,
     audios: &[String],
 ) -> Result<(), String> {
-    // 1. 找"录音"按钮 —— 这一步失败时还没进录音界面，不需要按 esc
-    vision::screenshot(record_audio_possible);
-    sleep::ms(500);
+    let settings = config::try_get();
+    let use_tree = settings.is_some_and(|settings| settings.accessibility_tree);
+    let direct_action = settings.is_some_and(|settings| settings.accessibility_direct_action);
 
-    let (record_x, record_y) =
-        vision::find_template_point("./record.png", record_audio_possible, true)?;
-    log::print(format!("({record_x},{record_y})"));
-    // 2. 点开录音界面（record.png 是 14x18 的小图标，点它的左上角，不能加随机偏移）
-    gui_operation::click_precise(record_x, record_y);
+    // 1. 点开“语音消息”界面。无障碍树模式优先找 Button name="语音消息"；
+    //    找不到或失败时回退到 record.png 模板。
+    let mut record_point = None;
+    let mut clicked_via_tree = false;
+    if use_tree {
+        match accessibility::trigger_icon_button("语音消息", direct_action) {
+            Ok(true) => clicked_via_tree = true,
+            Ok(false) => log::debug("无障碍树里没有找到“语音消息”按钮，回退到模板匹配".to_string()),
+            Err(error) => log::debug(format!(
+                "无障碍树触发“语音消息”按钮失败，回退到模板匹配: {error}"
+            )),
+        }
+    }
+    if !clicked_via_tree {
+        vision::screenshot(record_audio_possible);
+        sleep::ms(500);
+        let point = vision::find_template_point("./record.png", record_audio_possible, true)?;
+        log::print(format!("({},{})", point.0, point.1));
+        // record.png 是 14x18 的小图标，点它的左上角，不能加随机偏移。
+        gui_operation::click_precise(point.0, point.1);
+        record_point = Some(point);
+    }
     sleep::ms(200);
 
-    // 3. 界面里的操作；无论成功失败都要离开这个界面
+    // 2. 界面里的“按住说话”按钮暂时仍用 recording.png 模板定位。
     let result = record_all_audios(scale, recording_audio_possible, audios);
     if result.is_ok() {
-        // 正常路径：再点一次"录音"按钮退出，然后补一个 esc
-        gui_operation::click_precise(record_x, record_y);
+        // 正常路径：再点一次“语音消息”按钮退出，然后补一个 esc。
+        if clicked_via_tree {
+            match accessibility::trigger_icon_button("语音消息", direct_action) {
+                Ok(true) => {}
+                Ok(false) => {
+                    log::debug("关闭语音界面时无障碍树里没有找到“语音消息”按钮".to_string())
+                }
+                Err(error) => log::debug(format!("再次触发“语音消息”按钮失败: {error}")),
+            }
+        } else if let Some((x, y)) = record_point {
+            gui_operation::click_precise(x, y);
+        }
         sleep::ms(200);
     }
     // 失败时界面可能停在半路，按 esc 兜底（正常路径也保留这个习惯）

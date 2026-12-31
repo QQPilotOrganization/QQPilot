@@ -458,12 +458,16 @@ impl ScreenCapture {
 type UploadFn = unsafe extern "C" fn() -> i32;
 type EscapeFn = unsafe extern "C" fn();
 type UploadSelectedImageFn = unsafe extern "C" fn(*const u16) -> i32;
+type UploadSelectedFilesFn = unsafe extern "C" fn(*const *const u16, usize) -> i32;
+type WaitForDialogFn = unsafe extern "C" fn(bool, i32) -> bool;
 
 /// `uploadFile.dll`：在"请选择"文件对话框里填路径并确认。
 pub struct UploadFile {
     upload: UploadFn,
     escape: EscapeFn,
     upload_selected_image: UploadSelectedImageFn,
+    upload_selected_files: UploadSelectedFilesFn,
+    wait_for_dialog: WaitForDialogFn,
     _lib: Library,
 }
 
@@ -476,6 +480,8 @@ impl UploadFile {
                 upload: load_fn(&lib, "uploadFile.dll", "upload")?,
                 escape: load_fn(&lib, "uploadFile.dll", "escape")?,
                 upload_selected_image: load_fn(&lib, "uploadFile.dll", "uploadSelectedImage")?,
+                upload_selected_files: load_fn(&lib, "uploadFile.dll", "uploadSelectedFiles")?,
+                wait_for_dialog: load_fn(&lib, "uploadFile.dll", "waitForDialog")?,
                 _lib: lib,
             })
         }
@@ -501,6 +507,34 @@ impl UploadFile {
         wide.push(0);
         // SAFETY: wide 以 0 结尾，生命周期覆盖本次调用。
         unsafe { (self.upload_selected_image)(wide.as_ptr()) }
+    }
+
+    /// 对应 C 侧 `int uploadSelectedFiles(const wchar_t** filenames, size_t count)`。
+    ///
+    /// 每个路径都转成以 NUL 结尾的 UTF-16，再把指针数组交给 DLL；DLL 会自己
+    /// 填写“请选择”文件对话框并点“打开”。
+    pub fn upload_selected_files(&self, files: &[String]) -> i32 {
+        if files.is_empty() {
+            return 0;
+        }
+        let wide_files: Vec<Vec<u16>> = files
+            .iter()
+            .map(|file| {
+                let mut wide: Vec<u16> = file.encode_utf16().collect();
+                wide.push(0);
+                wide
+            })
+            .collect();
+        let pointers: Vec<*const u16> = wide_files.iter().map(|file| file.as_ptr()).collect();
+        // SAFETY: wide_files 和 pointers 在调用期间都存活；每个元素以 0 结尾。
+        unsafe { (self.upload_selected_files)(pointers.as_ptr(), pointers.len()) }
+    }
+
+    /// 等待标题包含“请选择”的文件对话框出现（`should_exist = true`）或关闭
+    /// （`should_exist = false`）。超时返回 `false`。
+    pub fn wait_for_dialog(&self, should_exist: bool, timeout_ms: i32) -> bool {
+        // SAFETY: 参数与 uploadFile/dllmain.cpp 的导出签名一致。
+        unsafe { (self.wait_for_dialog)(should_exist, timeout_ms) }
     }
 }
 

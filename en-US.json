@@ -59,7 +59,7 @@
   "warning.update.failed": "Check update failed:",
   "error.update.parse": "Version information cannot be parsed",
   "error.download.failed": "Download failed",
-  "error.uploadfile.failed": "Failed to upload files using UploadFiles.exe",
+  "error.uploadfile.failed": "Failed to upload files",
   "error.uploadaudio.failed": "Upload of audio failed",
   "info.uploadgotaudio": "Upload received audio",
   "info.uploadgotfile": "Upload the received files",

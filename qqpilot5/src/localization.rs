@@ -141,7 +141,7 @@ mod tests {
     "warning.update.failed": "检查更新失败: ",
     "error.update.parse": "无法解析版本信息",
     "error.download.failed": "下载失败",
-    "error.uploadfile.failed": "用 UploadFiles.exe 上传文件失败",
+    "error.uploadfile.failed": "上传文件失败",
     "error.uploadaudio.failed": "上传音频失败",
     "info.uploadgotaudio": "上传收到的音频",
     "info.uploadgotfile": "上传收到的文件",    

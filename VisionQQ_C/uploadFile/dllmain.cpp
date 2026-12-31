@@ -38,7 +38,7 @@ BOOL APIENTRY DllMain(HMODULE hModule,
 
 
 std::wstring anypath;
-const wchar_t* findStr = L"请选择";
+const wchar_t* DIALOG_TITLE_KEYWORD = L"请选择";
 static BOOL CALLBACK uploadFile(HWND hwnd, LPARAM lparam);
 static BOOL escapeUploadFileDialog(HWND hwnd, LPARAM lparam);
 bool fileExists(const wchar_t* fileName);
@@ -53,6 +53,7 @@ static bool stringInString(const std::wstring& text, const std::wstring& search)
 #include <string>
 #include <vector>
 #include <sstream>
+#include <thread>
 
 static std::wstring wjoin(const std::wstring& delimiter, const std::vector<std::wstring>& parts) {
 	if (parts.empty()) {
@@ -239,7 +240,7 @@ static BOOL CALLBACK uploadFile(HWND hwnd, LPARAM lparam)
 	std::wcout << L"Callback: Window:" << hwnd << L"\n" << "name:" << windowName2 << "\n";
 #endif // _DEBUG
 	if (windowName2 == L"") return true;
-	if (stringInString(windowName2, findStr))
+	if (stringInString(windowName2, DIALOG_TITLE_KEYWORD))
 	{
 #ifdef _DEBUG
 		std::wcout << L"Found Window:" << hwnd << L"\n" << "name:" << windowName2 << "\n";
@@ -258,10 +259,57 @@ static BOOL CALLBACK escapeUploadFileDialog(HWND hwnd, LPARAM lparam)
 {
 	auto windowName2 = getWindowName(hwnd);
 	if (windowName2 == L"") return true;
-	if (stringInString(windowName2, findStr))
+	if (stringInString(windowName2, DIALOG_TITLE_KEYWORD))
 	{
 		SendMessage(hwnd, WM_CLOSE, 0, 0);
 		return false;
 	}
 	return true;
+}
+
+
+// 上传对话框是否已经弹出来（标题含"请选择"）。
+static bool uploadDialogvisible()
+{
+	bool found = false;
+	EnumWindows(
+		[](HWND hwnd, LPARAM lparam) -> BOOL
+		{
+			auto* result = reinterpret_cast<bool*>(lparam);
+			if (not IsWindowVisible(hwnd))
+			{
+				return TRUE;
+			}
+
+			wchar_t title[512]{};
+			const int length = GetWindowTextW(hwnd, title, static_cast<int>(std::size(title)));
+			if (length <= 0)
+			{
+				return TRUE;
+			}
+			if (std::wstring(title, length).find(DIALOG_TITLE_KEYWORD) == std::wstring::npos)
+			{
+				return TRUE;
+			}
+
+			*result = true;
+			return FALSE;
+		},
+		reinterpret_cast<LPARAM>(&found));
+	return found;
+}
+
+// 等对话框出现 / 消失；超时返回 false。
+extern "C" bool __declspec(dllexport)  waitForDialog(bool should_exist, int timeout_ms)
+{
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+	while (std::chrono::steady_clock::now() < deadline)
+	{
+		if (uploadDialogvisible() == should_exist)
+		{
+			return true;
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	}
+	return false;
 }

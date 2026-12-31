@@ -698,6 +698,51 @@ pub(crate) fn trigger_send_button(direct_action: bool) -> Result<bool, String> {
     Ok(true)
 }
 
+/// 在聊天输入区附近查找 class 含 `icon-item` 的同名按钮（图片 / 文件 / 语音消息等）。
+fn find_icon_button_in(tree: &QqTree, name: &str) -> Option<UIElement> {
+    collect_by_class_token(&tree.walker, &tree.root, "icon-item")
+        .into_iter()
+        .find(|button| {
+            button.get_control_type().ok() == Some(ControlType::Button)
+                && button.is_enabled().unwrap_or(false)
+                && !button.is_offscreen().unwrap_or(false)
+                && button
+                    .get_name()
+                    .map(|button_name| button_name.trim() == name)
+                    .unwrap_or(false)
+        })
+}
+
+/// 触发输入区工具栏的图标按钮（如 `图片`、`文件`、`语音消息`）。
+///
+/// 开启“直接触发元素”且按钮支持 `InvokePattern` 时直接 invoke；否则点击按钮中心。
+/// 返回 `Ok(false)` 表示当前树里没有找到可用的同名按钮，调用方可以回退到视觉点击。
+pub(crate) fn trigger_icon_button(name: &str, direct_action: bool) -> Result<bool, String> {
+    use uiautomation::patterns::UIInvokePattern;
+
+    let tree = open(true)?;
+    let Some(button) = find_icon_button_in(&tree, name) else {
+        return Ok(false);
+    };
+    if direct_action && let Ok(invoke) = button.get_pattern::<UIInvokePattern>() {
+        invoke
+            .invoke()
+            .map_err(|e| format!("Invoke {name} 按钮失败: {e}"))?;
+        return Ok(true);
+    }
+    let rect = button
+        .get_bounding_rectangle()
+        .map_err(|e| format!("读取 {name} 按钮坐标失败: {e}"))?;
+    if rect.get_right() <= rect.get_left() || rect.get_bottom() <= rect.get_top() {
+        return Ok(false);
+    }
+    crate::gui_operation::click_precise(
+        (rect.get_left() + rect.get_right()) / 2,
+        (rect.get_top() + rect.get_bottom()) / 2,
+    );
+    Ok(true)
+}
+
 /// 退出会话时要点击的位置：会话列表里第一个会话的聊天名称中心。
 pub(crate) fn first_chat_name_point() -> Result<Option<PointI>, String> {
     let tree = open(true)?;
@@ -1461,5 +1506,35 @@ mod tests {
             first_chat_name_point_in(&tree)
         );
         println!("in_conversation: {}", in_conversation_in(&tree));
+    }
+
+    #[test]
+    #[ignore = "需要真实运行的 QQ"]
+    fn live_icon_buttons() {
+        use uiautomation::patterns::UIInvokePattern;
+
+        let tree = open(false).expect("open QQ tree");
+        for name in ["图片", "文件", "语音消息"] {
+            match find_icon_button_in(&tree, name) {
+                Some(button) => println!(
+                    "{name}: type={:?} class={:?} rect={:?} enabled={:?} offscreen={:?} invoke={}",
+                    button.get_control_type(),
+                    button.get_classname(),
+                    button.get_bounding_rectangle(),
+                    button.is_enabled(),
+                    button.is_offscreen(),
+                    button.get_pattern::<UIInvokePattern>().is_ok()
+                ),
+                None => println!("{name}: not found"),
+            }
+        }
+        for button in collect_by_class_token(&tree.walker, &tree.root, "icon-item") {
+            println!(
+                "icon-item: type={:?} name={:?} class={:?}",
+                button.get_control_type(),
+                button.get_name(),
+                button.get_classname()
+            );
+        }
     }
 }
