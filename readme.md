@@ -35,6 +35,8 @@
 
 [WebSocket](documentation/websocketAPI.md)
 
+[Chat Completion](documentation/CCAPI.md)
+
 [配置要求](documentation/requirements.md)
 
 [工作原理](documentation/工作原理.md)
