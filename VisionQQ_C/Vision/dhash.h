@@ -1,5 +1,7 @@
 #pragma once
 
+#ifdef DHASH_IMPLMENTATION
+
 // 从聊天列表截图里切出文字块并算 dHash，
 // 以及给窗口截图的任意区域（例如聊天名称）算 dHash。
 // 缺陷不在这里，是Websocket API目前不可用的原因是逻辑缺陷
@@ -56,4 +58,5 @@ DHASH_API int DhashRegion(const char* imagePath, int x, int y, int w, int h, int
 
 #ifdef __cplusplus
 }
+#endif
 #endif

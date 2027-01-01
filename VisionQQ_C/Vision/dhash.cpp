@@ -1,3 +1,4 @@
+
 #include "pch.h"
 #include "dhash.h"
 #include "stbImage.h"
@@ -5,7 +6,12 @@
 #include <cstring>
 
 namespace {
+#ifndef DHASH_IMPLMENTATION
+}
+#endif
 
+
+#ifdef DHASH_IMPLMENTATION
 constexpr int kMaxHashSize = 16;
 
 bool nearColor(unsigned char r, unsigned char g, unsigned char b, int tr, int tg, int tb, int tolerance)
@@ -320,3 +326,5 @@ extern "C" DHASH_API int DhashRegion(
 {
     return dhashPath(imagePath, true, x, y, w, h, hashSize, outHash);
 }
+
+#endif
