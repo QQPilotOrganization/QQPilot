@@ -194,7 +194,7 @@ pub fn escape() {
 }
 
 /// 上传随机图片：先点“图片”按钮，再让 DLL 从 `./Images` 里随机挑一张。
-pub fn upload_image(upload_image_possible_actual_size: RectI) {
+pub fn upload_random_image(upload_image_possible_actual_size: RectI) {
     let clicked = click_image_button(upload_image_possible_actual_size);
     thread::sleep(Duration::from_millis(4000));
     if clicked {

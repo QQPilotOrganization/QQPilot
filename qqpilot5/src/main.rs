@@ -564,7 +564,8 @@ pub(crate) fn upload_audios(
     }
     sleep::ms(200);
 
-    // 2. 界面里的“按住说话”按钮暂时仍用 recording.png 模板定位。
+    // 2. 界面里的“按住说话”按钮仍用 recording.png 模板定位。
+    // 无障碍树里面找不到~
     let result = record_all_audios(scale, recording_audio_possible, audios);
     if result.is_ok() {
         // 正常路径：再点一次“语音消息”按钮退出，然后补一个 esc。
@@ -660,7 +661,7 @@ fn upload_image_without_send(upload_image_possible: RectI) {
     }
 
     if contains_image {
-        upload::upload_image(upload_image_possible);
+        upload::upload_random_image(upload_image_possible);
     }
 }
 
