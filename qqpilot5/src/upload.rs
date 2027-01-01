@@ -205,10 +205,14 @@ pub fn upload_random_image(upload_image_possible_actual_size: RectI) {
 
 /// 上传指定图片。
 pub fn upload_selected_images(upload_image_possible_actual_size: RectI, file: &str) {
+    let file = std::path::absolute(Path::new(file))
+        .unwrap_or_else(|_| PathBuf::from(file))
+        .to_string_lossy()
+        .into_owned();
     let clicked = click_image_button(upload_image_possible_actual_size);
     thread::sleep(Duration::from_millis(4000));
     if clicked {
-        native::upload_file().upload_selected_image(file);
+        native::upload_file().upload_selected_image(&file);
     }
     thread::sleep(Duration::from_millis(4000));
 }

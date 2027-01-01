@@ -549,11 +549,13 @@ fn get_message_values(messages: &[crate::chat_content::ChatContent]) -> Vec<Valu
         .collect()
 }
 
-/// 解析 data URL（`data:mime;base64,....`）或裸 base64 并写入 `./temp`。
+/// 解析 data URL（`data:mime;base64,....`）或裸 base64，写入当前目录的 `temp/`
+/// 并返回绝对路径（上传 DLL 需要绝对路径才能在文件对话框里定位文件）。
 fn save_ws_file(data: &str, kind: &str, index: usize) -> Result<String, String> {
     let (bytes, mime) = decode_ws_data(data)?;
     let extension = extension_for(kind, mime.as_deref(), &bytes);
-    let dir = PathBuf::from("temp");
+    let dir = std::path::absolute(PathBuf::from("temp"))
+        .map_err(|error| format!("获取 temp 目录绝对路径失败: {error}"))?;
     fs::create_dir_all(&dir).map_err(|error| format!("创建 temp 目录失败: {error}"))?;
     let path = dir.join(format!(
         "ws_{kind}_{}_{}_{}.{extension}",
@@ -666,6 +668,14 @@ mod tests {
             "secret"
         ));
         assert!(is_authorized(&json!({"operation":"GetChatNames"}), ""));
+    }
+
+    #[test]
+    fn saved_ws_file_path_is_absolute() {
+        let data = base64::engine::general_purpose::STANDARD.encode(b"x");
+        let path = save_ws_file(&data, "file", 0).unwrap();
+        assert!(std::path::Path::new(&path).is_absolute(), "{path}");
+        let _ = fs::remove_file(path);
     }
 
     #[test]
