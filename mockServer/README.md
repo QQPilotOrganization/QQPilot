@@ -8,6 +8,8 @@ HTTP 假 LLM 服务只用 Python 标准库，不用装包、不联网；另带�
 mockServer/
   mockServer.py   服务本体
   selftest.py     自检（起服务、跑一遍所有链路、校验 png/wav 合不合法）
+  mockQQPilot.py  假 QQPilot WebSocket 服务端（测试连接到 QQPilot 的插件）
+  mockQQPilot_selftest.py  mockQQPilot 自检
   ws_check.py     QQPilot WebSocket 测试客户端
   ws_selftest.py  WebSocket 客户端离线自检（内置假 QQPilot 服务端）
 ```
@@ -91,6 +93,7 @@ forceollamaapi = false
 python selftest.py            # 76 项检查，覆盖三种模式 + Ollama + 媒体文件合法性
 python selftest.py --quick    # 只跑 mixed
 .\.venv\Scripts\python.exe ws_selftest.py   # WebSocket 客户端离线自检，14 项检查
+.\.venv\Scripts\python.exe mockQQPilot_selftest.py   # mockQQPilot 自检，13 项检查
 ```
 
 它会在随机端口起一个临时实例，检查：
@@ -107,6 +110,42 @@ python selftest.py --quick    # 只跑 mixed
 服务端，验证 `ws_check.py` 的请求形状、回复解析、等待回复期间先到的 `NewMessage`
 推送、`SendMessage` 的附件编码、`listen` 以及 `authorization` 鉴权。WebSocket 客户端使用 `websockets`
 （当前 `.venv` 已安装 17.4；新建环境时先 `pip install websockets`）。
+
+## mockQQPilot：测试连接到 QQPilot 的插件
+
+`mockQQPilot.py` 是一个独立的假 QQPilot WebSocket 服务端，不需要运行 QQ 或 QQPilot。
+把其他框架的 QQPilot 插件/桥接插件的 WebSocket 地址指向它，就可以测试收消息、发消息和鉴权：
+
+```powershell
+.\.venv\Scripts\python.exe mockQQPilot.py
+.\.venv\Scripts\python.exe mockQQPilot.py --port 9000 --api-key secret
+.\.venv\Scripts\python.exe mockQQPilot.py --chats 测试群 工作群 --self-name neko
+```
+
+默认监听 `ws://127.0.0.1:8765`，预置聊天为 `测试群`、`文件传输助手`。启动后可以在控制台输入：
+
+| 命令 | 说明 |
+|---|---|
+| `push <聊天名> <内容>` | 模拟 QQ 收到一条新消息，向已鉴权客户端推送 `NewMessage`（发送者默认 `Alice`） |
+| `pushfrom <聊天名> <发送者> <内容>` | 同上，但指定发送者昵称 |
+| `chats` / `history [聊天名]` | 查看聊天列表 / 聊天历史 JSON |
+| `sent` | 查看插件通过 `SendMessage` 发来的消息 |
+| `reset` / `help` / `quit` | 清空历史和发送记录 / 帮助 / 退出 |
+
+插件通过 `SendMessage` 发来的消息会返回 `{"ok":true}`，追加到聊天历史并打印在控制台。
+设置 `--api-key`（或环境变量 `QQPILOT_LLM_API_KEY`）时，请求必须带正确的 `authorization`，
+未鉴权连接不会收到 `NewMessage` 推送；不设置时所有连接都可以使用。
+
+也可以在 Python 测试代码里直接导入：
+
+```python
+from mockQQPilot import MockQQPilot
+
+with MockQQPilot(port=0, api_key="secret") as server:
+    # 让插件连接 server.url
+    server.push_incoming("测试群", "你好", sender="Alice")
+    print(server.sent_messages)
+```
 
 ## 测试 QQPilot 的 WebSocket 模式
 

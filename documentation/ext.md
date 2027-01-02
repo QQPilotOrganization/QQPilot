@@ -2,6 +2,8 @@
 
 QQPilot向外暴露 Chat Completion / WebSocket 接口，一般通过拦截并修改请求实现插件的效果。
 
+本地测试连接到 QQPilot 的插件时，可以使用 [mockQQPilot.py](../mockServer/mockQQPilot.py) 模拟 QQPilot 的 WebSocket 服务端，不需要运行 QQ 或 QQPilot。
+
 #### [QQPilot 扩展开发生成器](https://github.com/QQPilotOrganization/QQPilot-extension-development-kit)
 一个可以直接跑的 QQPilot 扩展模板
 
