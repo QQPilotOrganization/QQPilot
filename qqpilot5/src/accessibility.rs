@@ -25,8 +25,69 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use crate::localization;
 use crate::positions::{PointI, RectI};
 
-use std::collections::{HashMap, HashSet};
+use std::borrow::Borrow;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, OnceLock};
+
+/// 有容量上限的简单 FIFO 映射，用来缓存长期运行期间积累的数据。
+///
+/// 插入新键时按先进先出淘汰；更新已有键只改值，不改变它的队列位置。
+pub struct FIFOMap<K, V> {
+    map: HashMap<K, V>,
+    order: VecDeque<K>,
+    capacity: usize,
+}
+
+impl<K: Eq + std::hash::Hash + Clone, V> FIFOMap<K, V> {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            map: HashMap::with_capacity(capacity),
+            order: VecDeque::with_capacity(capacity),
+            capacity,
+        }
+    }
+
+    pub fn insert(&mut self, key: K, value: V) -> Option<(K, V)> {
+        if self.capacity == 0 {
+            return Some((key, value));
+        }
+        // 如果键已存在，只更新值，不改变插入顺序（FIFO语义）
+        if let Some(old_val) = self.map.get_mut(&key) {
+            *old_val = value;
+            return None;
+        }
+
+        // 达到容量上限时，淘汰最早插入的键
+        let evicted = if self.map.len() >= self.capacity {
+            self.order
+                .pop_front()
+                .and_then(|old_key| self.map.remove(&old_key).map(|old_val| (old_key, old_val)))
+        } else {
+            None
+        };
+
+        self.order.push_back(key.clone());
+        self.map.insert(key, value);
+        evicted
+    }
+
+    pub fn get<Q: ?Sized + std::hash::Hash + Eq>(&self, key: &Q) -> Option<&V>
+    where
+        K: Borrow<Q>,
+    {
+        self.map.get(key)
+    }
+
+    pub fn clear(&mut self) {
+        self.map.clear();
+        self.order.clear();
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+}
 
 /// QQ 会话列表中的一条会话。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1183,9 +1244,9 @@ pub(crate) fn chat_messages() -> Result<Vec<TreeMessage>, String> {
 }
 
 /// 消息文字 -> 用户名（`None` 表示同名文字出现了不同发送者，不可靠）。
-fn username_table() -> &'static Mutex<HashMap<String, Option<String>>> {
-    static TABLE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
-    TABLE.get_or_init(|| Mutex::new(HashMap::new()))
+fn username_table() -> &'static Mutex<FIFOMap<String, Option<String>>> {
+    static TABLE: OnceLock<Mutex<FIFOMap<String, Option<String>>>> = OnceLock::new();
+    TABLE.get_or_init(|| Mutex::new(FIFOMap::new(3000)))
 }
 
 /// 用一次框选复制得到的真实用户名，按“消息文字相等”更新对应表。
@@ -1260,6 +1321,32 @@ mod tests {
         assert!(!has_class_token("group-user-list", "group-user"));
         assert!(!has_class_token("not-group-user", "group-user"));
         assert!(!has_class_token("", "group-user"));
+    }
+
+    #[test]
+    fn fifo_map_evicts_oldest_and_keeps_order_on_update() {
+        let mut map = FIFOMap::new(2);
+        assert_eq!(map.insert("a".to_string(), 1), None);
+        assert_eq!(map.insert("b".to_string(), 2), None);
+        // 更新已有的键不应把它移到队尾。
+        assert_eq!(map.insert("a".to_string(), 10), None);
+        assert_eq!(map.insert("c".to_string(), 3), Some(("a".to_string(), 10)));
+        assert_eq!(map.get("a"), None);
+        assert_eq!(map.get("b"), Some(&2));
+        assert_eq!(map.get("c"), Some(&3));
+        assert_eq!(map.len(), 2);
+
+        map.clear();
+        assert_eq!(map.len(), 0);
+        assert_eq!(map.get("b"), None);
+    }
+
+    #[test]
+    fn fifo_map_with_zero_capacity_stores_nothing() {
+        let mut map: FIFOMap<String, i32> = FIFOMap::new(0);
+        assert_eq!(map.insert("a".to_string(), 1), Some(("a".to_string(), 1)));
+        assert_eq!(map.len(), 0);
+        assert_eq!(map.get("a"), None);
     }
 
     #[test]
